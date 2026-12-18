@@ -1,0 +1,715 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 90;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		4F5ECF50710E967237F1270F /* TitlebarInset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECFB4ED80F99DF7AF36F5 /* TitlebarInset.swift */; };
+		4F5ECFAA304CC92600344A30 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4F5ECFA5304CC92600344A30 /* Assets.xcassets */; };
+		4F5ECFAB304CC92600344A30 /* Info-additions.plist in Resources */ = {isa = PBXBuildFile; fileRef = 4F5ECFA6304CC92600344A30 /* Info-additions.plist */; };
+		4F5ECFAC304CC92600344A30 /* TwitchAuthWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECFA2304CC92600344A30 /* TwitchAuthWebView.swift */; };
+		4F5ECFAD304CC92600344A30 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF94304CC92600344A30 /* KeychainStore.swift */; };
+		4F5ECFAE304CC92600344A30 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF9D304CC92600344A30 /* LoginView.swift */; };
+		4F5ECFAF304CC92600344A30 /* TwitchChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF8C304CC92600344A30 /* TwitchChannel.swift */; };
+		4F5ECFB0304CC92600344A30 /* EmoteManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF91304CC92600344A30 /* EmoteManager.swift */; };
+		4F5ECFB1304CC92600344A30 /* SplitPaneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECFA1304CC92600344A30 /* SplitPaneView.swift */; };
+		4F5ECFB2304CC92600344A30 /* TwitchChatClientApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECFA8304CC92600344A30 /* TwitchChatClientApp.swift */; };
+		4F5ECFB3304CC92600344A30 /* EmoteInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF8A304CC92600344A30 /* EmoteInfo.swift */; };
+		4F5ECFB4304CC92600344A30 /* SidebarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF9F304CC92600344A30 /* SidebarView.swift */; };
+		4F5ECFB4ED80F99DF7AF3701 /* ChannelEntryAlert.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECFB4ED80F99DF7AF3700 /* ChannelEntryAlert.swift */; };
+		4F5ECFB4ED80F99DF7AF4A01 /* PaneDragAndDrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECFB4ED80F99DF7AF4A00 /* PaneDragAndDrop.swift */; };
+		4F5ECFB5304CC92600344A30 /* EmotePickerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF9C304CC92600344A30 /* EmotePickerView.swift */; };
+		4F5ECFB6304CC92600344A30 /* SplitLayoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECFA0304CC92600344A30 /* SplitLayoutView.swift */; };
+		4F5ECFB7304CC92600344A30 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF9A304CC92600344A30 /* ChatView.swift */; };
+		4F5ECFB8304CC92600344A30 /* IRCMessageParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF93304CC92600344A30 /* IRCMessageParser.swift */; };
+		4F5ECFB9304CC92600344A30 /* MessageSegmentBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF95304CC92600344A30 /* MessageSegmentBuilder.swift */; };
+		4F5ECFBA304CC92600344A30 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF9B304CC92600344A30 /* ContentView.swift */; };
+		4F5ECFBB304CC92600344A30 /* MessageRowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF9E304CC92600344A30 /* MessageRowView.swift */; };
+		4F5ECFBC304CC92600344A30 /* TwitchAuthManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF96304CC92600344A30 /* TwitchAuthManager.swift */; };
+		4F5ECFBD304CC92600344A30 /* AppConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF88304CC92600344A30 /* AppConfig.swift */; };
+		4F5ECFBE304CC92600344A30 /* ChannelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF8F304CC92600344A30 /* ChannelStore.swift */; };
+		4F5ECFBF304CC92600344A30 /* TwitchIRCClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF97304CC92600344A30 /* TwitchIRCClient.swift */; };
+		4F5ECFC0304CC92600344A30 /* EmoteImageCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF90304CC92600344A30 /* EmoteImageCache.swift */; };
+		4F5ECFC0304CC92600344B01 /* MemoryPressureMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF90304CC92600344B01 /* MemoryPressureMonitor.swift */; };
+		4F5ECFC1304CC92600344A30 /* SplitLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF8B304CC92600344A30 /* SplitLayout.swift */; };
+		4F5ECFC2304CC92600344A30 /* TwitchMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF8D304CC92600344A30 /* TwitchMessage.swift */; };
+		4F5ECFC3304CC92600344A30 /* HelixClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF92304CC92600344A30 /* HelixClient.swift */; };
+		4F5ECFC4304CC92600344A30 /* WindowAccessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECFA3304CC92600344A30 /* WindowAccessor.swift */; };
+		4F5ECFC5304CC92600344A30 /* ChatInputView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECF99304CC92600344A30 /* ChatInputView.swift */; };
+		4F5ECFD1304CC92600344A30 /* AnimatedImageDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECFD0304CC92600344A30 /* AnimatedImageDecoder.swift */; };
+		4F5ECFD3304CC92600344A30 /* AnimatedEmoteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECFD2304CC92600344A30 /* AnimatedEmoteView.swift */; };
+		4F5ECFD5304CC92600344A30 /* FlowLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECFD4304CC92600344A30 /* FlowLayout.swift */; };
+		4F5ECFFB304CC92600344A30 /* ChatSearchBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECFFA304CC92600344A30 /* ChatSearchBar.swift */; };
+		4F9284A1304DCCB800E5A262 /* Swifterino.icon in Resources */ = {isa = PBXBuildFile; fileRef = 4F9284A0304DCCB800E5A262 /* Swifterino.icon */; };
+		7A1C0DE1304CC92600344A31 /* NativeChatList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0DE0304CC92600344A31 /* NativeChatList.swift */; };
+		7A1C0E5B9D2F4A6E8B3C1D01 /* ProfileSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0E5B9D2F4A6E8B3C1D02 /* ProfileSheet.swift */; };
+		7A1D0E5C2B3F4A6D8E9F1B01 /* NewWindowDragHint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1D0E5C2B3F4A6D8E9F1B00 /* NewWindowDragHint.swift */; };
+		A11E00000000000000000002 /* MentionSoundPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E00000000000000000001 /* MentionSoundPlayer.swift */; };
+		A11E00000000000000000012 /* TwitchPubSubClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E00000000000000000011 /* TwitchPubSubClient.swift */; };
+		A11E00000000000000000022 /* TwitchEventSubClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E00000000000000000021 /* TwitchEventSubClient.swift */; };
+		A11E00000000000000000024 /* WhisperStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E00000000000000000023 /* WhisperStore.swift */; };
+		A11E00000000000000000026 /* WhisperBubbleRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E00000000000000000025 /* WhisperBubbleRow.swift */; };
+		A11E00000000000000000028 /* WhisperListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E00000000000000000027 /* WhisperListView.swift */; };
+		A11E000000000000000000A2 /* PinnedChatMessage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E000000000000000000A1 /* PinnedChatMessage.swift */; };
+		A11E000000000000000000A4 /* PinnedMessageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E000000000000000000A3 /* PinnedMessageView.swift */; };
+		A11E000000000000000000C2 /* SlashCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E000000000000000000C1 /* SlashCommand.swift */; };
+		A11E000000000000000000F2 /* TwitchGQLClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E000000000000000000F1 /* TwitchGQLClient.swift */; };
+		B10B00000000000000000002 /* ScrollEdgeBlur.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10B00000000000000000001 /* ScrollEdgeBlur.swift */; };
+		B10B00000000000000000012 /* VariableBlur.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10B00000000000000000011 /* VariableBlur.swift */; };
+		B22E00000000000000008001 /* MessageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000007001 /* MessageStore.swift */; };
+		B22E00000000000000008002 /* SevenTVEventClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000007002 /* SevenTVEventClient.swift */; };
+		B22E00000000000000008003 /* EmoteProviders.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000007003 /* EmoteProviders.swift */; };
+		B22E00000000000000008004 /* SevenTVPaintManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000007004 /* SevenTVPaintManager.swift */; };
+		B22E00000000000000008005 /* ChannelStore+History.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000007005 /* ChannelStore+History.swift */; };
+		B22E00000000000000008101 /* ThirdPartyBadgeManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000007101 /* ThirdPartyBadgeManager.swift */; };
+		B22E00000000000000010001 /* HotkeyAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000001 /* HotkeyAction.swift */; };
+		B22E00000000000000010002 /* HotkeyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000002 /* HotkeyStore.swift */; };
+		B22E00000000000000010003 /* ChannelStoreHotkeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000003 /* ChannelStoreHotkeys.swift */; };
+		B22E00000000000000010004 /* AppCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000004 /* AppCommands.swift */; };
+		B22E00000000000000010005 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E00000000000000000005 /* SettingsView.swift */; };
+		B22E0000000000000009A002 /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22E0000000000000009A001 /* AboutView.swift */; };
+		BF16C388C8F742FF8A1D634D /* TwitchUserProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7A8EF7C67F846C3B2D6154A /* TwitchUserProfile.swift */; };
+		C33E00000000000000010001 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33E00000000000000000001 /* AppSettings.swift */; };
+		C33E00000000000000010002 /* SettingsPanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C33E00000000000000000002 /* SettingsPanes.swift */; };
+		C56693A3CFF34463976FFD5D /* UserCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A635F9E9A13F4FB99CA805CD /* UserCardView.swift */; };
+		C5E1EC710000000000000002 /* ChatSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5E1EC710000000000000001 /* ChatSelection.swift */; };
+		CA7A10CA7A10CA7A10000002 /* ChatOverlayWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA7A10CA7A10CA7A10000001 /* ChatOverlayWindowController.swift */; };
+		CA7A10CA7A10CA7A10000004 /* ChatOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA7A10CA7A10CA7A10000003 /* ChatOverlayView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		000000000000000000000120 /* Swifterino.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Swifterino.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		4F5ECF88304CC92600344A30 /* AppConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfig.swift; sourceTree = "<group>"; };
+		4F5ECF8A304CC92600344A30 /* EmoteInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmoteInfo.swift; sourceTree = "<group>"; };
+		4F5ECF8B304CC92600344A30 /* SplitLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitLayout.swift; sourceTree = "<group>"; };
+		4F5ECF8C304CC92600344A30 /* TwitchChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwitchChannel.swift; sourceTree = "<group>"; };
+		4F5ECF8D304CC92600344A30 /* TwitchMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwitchMessage.swift; sourceTree = "<group>"; };
+		4F5ECF8F304CC92600344A30 /* ChannelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelStore.swift; sourceTree = "<group>"; };
+		4F5ECF90304CC92600344A30 /* EmoteImageCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmoteImageCache.swift; sourceTree = "<group>"; };
+		4F5ECF90304CC92600344B01 /* MemoryPressureMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryPressureMonitor.swift; sourceTree = "<group>"; };
+		4F5ECF91304CC92600344A30 /* EmoteManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmoteManager.swift; sourceTree = "<group>"; };
+		4F5ECF92304CC92600344A30 /* HelixClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelixClient.swift; sourceTree = "<group>"; };
+		4F5ECF93304CC92600344A30 /* IRCMessageParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IRCMessageParser.swift; sourceTree = "<group>"; };
+		4F5ECF94304CC92600344A30 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		4F5ECF95304CC92600344A30 /* MessageSegmentBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageSegmentBuilder.swift; sourceTree = "<group>"; };
+		4F5ECF96304CC92600344A30 /* TwitchAuthManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwitchAuthManager.swift; sourceTree = "<group>"; };
+		4F5ECF97304CC92600344A30 /* TwitchIRCClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwitchIRCClient.swift; sourceTree = "<group>"; };
+		4F5ECF99304CC92600344A30 /* ChatInputView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatInputView.swift; sourceTree = "<group>"; };
+		4F5ECF9A304CC92600344A30 /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
+		4F5ECF9B304CC92600344A30 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		4F5ECF9C304CC92600344A30 /* EmotePickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmotePickerView.swift; sourceTree = "<group>"; };
+		4F5ECF9D304CC92600344A30 /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
+		4F5ECF9E304CC92600344A30 /* MessageRowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageRowView.swift; sourceTree = "<group>"; };
+		4F5ECF9F304CC92600344A30 /* SidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarView.swift; sourceTree = "<group>"; };
+		4F5ECFA0304CC92600344A30 /* SplitLayoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitLayoutView.swift; sourceTree = "<group>"; };
+		4F5ECFA1304CC92600344A30 /* SplitPaneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitPaneView.swift; sourceTree = "<group>"; };
+		4F5ECFA2304CC92600344A30 /* TwitchAuthWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwitchAuthWebView.swift; sourceTree = "<group>"; };
+		4F5ECFA3304CC92600344A30 /* WindowAccessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowAccessor.swift; sourceTree = "<group>"; };
+		4F5ECFA5304CC92600344A30 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		4F5ECFA6304CC92600344A30 /* Info-additions.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-additions.plist"; sourceTree = "<group>"; };
+		4F5ECFA7304CC92600344A30 /* TwitchChatClient.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TwitchChatClient.entitlements; sourceTree = "<group>"; };
+		4F5ECFA8304CC92600344A30 /* TwitchChatClientApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwitchChatClientApp.swift; sourceTree = "<group>"; };
+		4F5ECFB4ED80F99DF7AF36F5 /* TitlebarInset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TitlebarInset.swift; sourceTree = "<group>"; };
+		4F5ECFB4ED80F99DF7AF3700 /* ChannelEntryAlert.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelEntryAlert.swift; sourceTree = "<group>"; };
+		4F5ECFB4ED80F99DF7AF4A00 /* PaneDragAndDrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaneDragAndDrop.swift; sourceTree = "<group>"; };
+		4F5ECFD0304CC92600344A30 /* AnimatedImageDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimatedImageDecoder.swift; sourceTree = "<group>"; };
+		4F5ECFD2304CC92600344A30 /* AnimatedEmoteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimatedEmoteView.swift; sourceTree = "<group>"; };
+		4F5ECFD4304CC92600344A30 /* FlowLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowLayout.swift; sourceTree = "<group>"; };
+		4F5ECFFA304CC92600344A30 /* ChatSearchBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSearchBar.swift; sourceTree = "<group>"; };
+		4F9284A0304DCCB800E5A262 /* Swifterino.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = Swifterino.icon; sourceTree = "<group>"; };
+		7A1C0DE0304CC92600344A31 /* NativeChatList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeChatList.swift; sourceTree = "<group>"; };
+		7A1C0E5B9D2F4A6E8B3C1D02 /* ProfileSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileSheet.swift; sourceTree = "<group>"; };
+		7A1D0E5C2B3F4A6D8E9F1B00 /* NewWindowDragHint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewWindowDragHint.swift; sourceTree = "<group>"; };
+		A11E00000000000000000001 /* MentionSoundPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MentionSoundPlayer.swift; sourceTree = "<group>"; };
+		A11E00000000000000000011 /* TwitchPubSubClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwitchPubSubClient.swift; sourceTree = "<group>"; };
+		A11E00000000000000000021 /* TwitchEventSubClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwitchEventSubClient.swift; sourceTree = "<group>"; };
+		A11E00000000000000000023 /* WhisperStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhisperStore.swift; sourceTree = "<group>"; };
+		A11E00000000000000000025 /* WhisperBubbleRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhisperBubbleRow.swift; sourceTree = "<group>"; };
+		A11E00000000000000000027 /* WhisperListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhisperListView.swift; sourceTree = "<group>"; };
+		A11E000000000000000000A1 /* PinnedChatMessage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinnedChatMessage.swift; sourceTree = "<group>"; };
+		A11E000000000000000000A3 /* PinnedMessageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinnedMessageView.swift; sourceTree = "<group>"; };
+		A11E000000000000000000C1 /* SlashCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlashCommand.swift; sourceTree = "<group>"; };
+		A11E000000000000000000F1 /* TwitchGQLClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwitchGQLClient.swift; sourceTree = "<group>"; };
+		A635F9E9A13F4FB99CA805CD /* UserCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserCardView.swift; sourceTree = "<group>"; };
+		B10B00000000000000000001 /* ScrollEdgeBlur.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollEdgeBlur.swift; sourceTree = "<group>"; };
+		B10B00000000000000000011 /* VariableBlur.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VariableBlur.swift; sourceTree = "<group>"; };
+		B22E00000000000000000001 /* HotkeyAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyAction.swift; sourceTree = "<group>"; };
+		B22E00000000000000000002 /* HotkeyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HotkeyStore.swift; sourceTree = "<group>"; };
+		B22E00000000000000000003 /* ChannelStoreHotkeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelStoreHotkeys.swift; sourceTree = "<group>"; };
+		B22E00000000000000000004 /* AppCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppCommands.swift; sourceTree = "<group>"; };
+		B22E00000000000000000005 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		B22E00000000000000007001 /* MessageStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageStore.swift; sourceTree = "<group>"; };
+		B22E00000000000000007002 /* SevenTVEventClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SevenTVEventClient.swift; sourceTree = "<group>"; };
+		B22E00000000000000007003 /* EmoteProviders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmoteProviders.swift; sourceTree = "<group>"; };
+		B22E00000000000000007004 /* SevenTVPaintManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SevenTVPaintManager.swift; sourceTree = "<group>"; };
+		B22E00000000000000007005 /* ChannelStore+History.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ChannelStore+History.swift"; sourceTree = "<group>"; };
+		B22E00000000000000007101 /* ThirdPartyBadgeManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThirdPartyBadgeManager.swift; sourceTree = "<group>"; };
+		B22E0000000000000009A001 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
+		C33E00000000000000000001 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		C33E00000000000000000002 /* SettingsPanes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPanes.swift; sourceTree = "<group>"; };
+		C5E1EC710000000000000001 /* ChatSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSelection.swift; sourceTree = "<group>"; };
+		CA7A10CA7A10CA7A10000001 /* ChatOverlayWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatOverlayWindowController.swift; sourceTree = "<group>"; };
+		CA7A10CA7A10CA7A10000003 /* ChatOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatOverlayView.swift; sourceTree = "<group>"; };
+		E7A8EF7C67F846C3B2D6154A /* TwitchUserProfile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TwitchUserProfile.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		000000000000000130000000 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+			);
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		000000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				4F5ECFA9304CC92600344A30 /* Swifterino */,
+				000000000000000000000020 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		000000000000000000000020 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000120 /* Swifterino.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		4F5ECF89304CC92600344A30 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				4F5ECF88304CC92600344A30 /* AppConfig.swift */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		4F5ECF8E304CC92600344A30 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				B22E00000000000000000001 /* HotkeyAction.swift */,
+				4F5ECF8A304CC92600344A30 /* EmoteInfo.swift */,
+				4F5ECF8B304CC92600344A30 /* SplitLayout.swift */,
+				4F5ECF8C304CC92600344A30 /* TwitchChannel.swift */,
+				A11E000000000000000000A1 /* PinnedChatMessage.swift */,
+				A11E000000000000000000C1 /* SlashCommand.swift */,
+				4F5ECF8D304CC92600344A30 /* TwitchMessage.swift */,
+				E7A8EF7C67F846C3B2D6154A /* TwitchUserProfile.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		4F5ECF98304CC92600344A30 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				B22E00000000000000000003 /* ChannelStoreHotkeys.swift */,
+				B22E00000000000000007005 /* ChannelStore+History.swift */,
+				B22E00000000000000007004 /* SevenTVPaintManager.swift */,
+				B22E00000000000000007101 /* ThirdPartyBadgeManager.swift */,
+				B22E00000000000000007003 /* EmoteProviders.swift */,
+				B22E00000000000000007002 /* SevenTVEventClient.swift */,
+				B22E00000000000000007001 /* MessageStore.swift */,
+				C33E00000000000000000001 /* AppSettings.swift */,
+				B22E00000000000000000002 /* HotkeyStore.swift */,
+				4F5ECF8F304CC92600344A30 /* ChannelStore.swift */,
+				4F5ECF90304CC92600344A30 /* EmoteImageCache.swift */,
+				4F5ECF90304CC92600344B01 /* MemoryPressureMonitor.swift */,
+				4F5ECF91304CC92600344A30 /* EmoteManager.swift */,
+				4F5ECF92304CC92600344A30 /* HelixClient.swift */,
+				4F5ECF93304CC92600344A30 /* IRCMessageParser.swift */,
+				4F5ECF94304CC92600344A30 /* KeychainStore.swift */,
+				4F5ECF95304CC92600344A30 /* MessageSegmentBuilder.swift */,
+				4F5ECF96304CC92600344A30 /* TwitchAuthManager.swift */,
+				4F5ECF97304CC92600344A30 /* TwitchIRCClient.swift */,
+				A11E00000000000000000001 /* MentionSoundPlayer.swift */,
+				A11E00000000000000000011 /* TwitchPubSubClient.swift */,
+				A11E000000000000000000F1 /* TwitchGQLClient.swift */,
+				A11E00000000000000000023 /* WhisperStore.swift */,
+				A11E00000000000000000021 /* TwitchEventSubClient.swift */,
+				4F5ECFD0304CC92600344A30 /* AnimatedImageDecoder.swift */,
+				CA7A10CA7A10CA7A10000001 /* ChatOverlayWindowController.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		4F5ECFA4304CC92600344A30 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				C33E00000000000000000002 /* SettingsPanes.swift */,
+				B22E00000000000000000005 /* SettingsView.swift */,
+				B22E00000000000000000004 /* AppCommands.swift */,
+				B22E0000000000000009A001 /* AboutView.swift */,
+				4F5ECF99304CC92600344A30 /* ChatInputView.swift */,
+				4F5ECFB4ED80F99DF7AF3700 /* ChannelEntryAlert.swift */,
+				4F5ECFB4ED80F99DF7AF4A00 /* PaneDragAndDrop.swift */,
+				7A1D0E5C2B3F4A6D8E9F1B00 /* NewWindowDragHint.swift */,
+				4F5ECF9A304CC92600344A30 /* ChatView.swift */,
+				4F5ECFFA304CC92600344A30 /* ChatSearchBar.swift */,
+				A11E000000000000000000A3 /* PinnedMessageView.swift */,
+				4F5ECF9B304CC92600344A30 /* ContentView.swift */,
+				4F5ECF9C304CC92600344A30 /* EmotePickerView.swift */,
+				4F5ECF9D304CC92600344A30 /* LoginView.swift */,
+				4F5ECF9E304CC92600344A30 /* MessageRowView.swift */,
+				4F5ECF9F304CC92600344A30 /* SidebarView.swift */,
+				B10B00000000000000000001 /* ScrollEdgeBlur.swift */,
+				B10B00000000000000000011 /* VariableBlur.swift */,
+				4F5ECFA0304CC92600344A30 /* SplitLayoutView.swift */,
+				4F5ECFA1304CC92600344A30 /* SplitPaneView.swift */,
+				4F5ECFA2304CC92600344A30 /* TwitchAuthWebView.swift */,
+				4F5ECFA3304CC92600344A30 /* WindowAccessor.swift */,
+				4F5ECFB4ED80F99DF7AF36F5 /* TitlebarInset.swift */,
+				4F5ECFD2304CC92600344A30 /* AnimatedEmoteView.swift */,
+				4F5ECFD4304CC92600344A30 /* FlowLayout.swift */,
+				7A1C0DE0304CC92600344A31 /* NativeChatList.swift */,
+				C5E1EC710000000000000001 /* ChatSelection.swift */,
+				A635F9E9A13F4FB99CA805CD /* UserCardView.swift */,
+				7A1C0E5B9D2F4A6E8B3C1D02 /* ProfileSheet.swift */,
+				A11E00000000000000000027 /* WhisperListView.swift */,
+				A11E00000000000000000025 /* WhisperBubbleRow.swift */,
+				CA7A10CA7A10CA7A10000003 /* ChatOverlayView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		4F5ECFA9304CC92600344A30 /* Swifterino */ = {
+			isa = PBXGroup;
+			children = (
+				4F5ECF89304CC92600344A30 /* Config */,
+				4F5ECF8E304CC92600344A30 /* Models */,
+				4F5ECF98304CC92600344A30 /* Services */,
+				4F5ECFA4304CC92600344A30 /* Views */,
+				4F5ECFA5304CC92600344A30 /* Assets.xcassets */,
+				4F5ECFA6304CC92600344A30 /* Info-additions.plist */,
+				4F5ECFA7304CC92600344A30 /* TwitchChatClient.entitlements */,
+				4F5ECFA8304CC92600344A30 /* TwitchChatClientApp.swift */,
+				4F9284A0304DCCB800E5A262 /* Swifterino.icon */,
+			);
+			path = Swifterino;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		000000000000000100000000 /* Swifterino */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000110000000 /* Build configuration list for PBXNativeTarget "Swifterino" */;
+			buildPhases = (
+				000000000000000120000000 /* Sources */,
+				000000000000000130000000 /* Frameworks */,
+				000000000000000140000000 /* Resources */,
+			);
+			buildRules = (
+			);
+			name = Swifterino;
+			productName = Swifterino;
+			productReference = 000000000000000000000120 /* Swifterino.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		000000000000000000000000 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2630;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					000000000000000100000000 = {
+						CreatedOnToolsVersion = 26.3;
+					};
+				};
+			};
+			buildConfigurationList = 000000000000000010000000 /* Build configuration list for PBXProject "TwitchChatClient" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 000000000000000000000001;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 90;
+			productRefGroup = 000000000000000000000020 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				000000000000000100000000 /* Swifterino */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		000000000000000140000000 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+				4F5ECFAA304CC92600344A30 /* Assets.xcassets in Resources */,
+				4F5ECFAB304CC92600344A30 /* Info-additions.plist in Resources */,
+				4F9284A1304DCCB800E5A262 /* Swifterino.icon in Resources */,
+			);
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		000000000000000120000000 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+				B22E00000000000000010005 /* SettingsView.swift in Sources */,
+				B22E00000000000000010004 /* AppCommands.swift in Sources */,
+				B22E0000000000000009A002 /* AboutView.swift in Sources */,
+				B22E00000000000000010003 /* ChannelStoreHotkeys.swift in Sources */,
+				B22E00000000000000008005 /* ChannelStore+History.swift in Sources */,
+				B22E00000000000000008004 /* SevenTVPaintManager.swift in Sources */,
+				B22E00000000000000008101 /* ThirdPartyBadgeManager.swift in Sources */,
+				B22E00000000000000008003 /* EmoteProviders.swift in Sources */,
+				B22E00000000000000008002 /* SevenTVEventClient.swift in Sources */,
+				B22E00000000000000008001 /* MessageStore.swift in Sources */,
+				C33E00000000000000010001 /* AppSettings.swift in Sources */,
+				C33E00000000000000010002 /* SettingsPanes.swift in Sources */,
+				B22E00000000000000010002 /* HotkeyStore.swift in Sources */,
+				B22E00000000000000010001 /* HotkeyAction.swift in Sources */,
+				4F5ECFAC304CC92600344A30 /* TwitchAuthWebView.swift in Sources */,
+				4F5ECFAD304CC92600344A30 /* KeychainStore.swift in Sources */,
+				4F5ECFAE304CC92600344A30 /* LoginView.swift in Sources */,
+				4F5ECFAF304CC92600344A30 /* TwitchChannel.swift in Sources */,
+				A11E000000000000000000A2 /* PinnedChatMessage.swift in Sources */,
+				A11E000000000000000000C2 /* SlashCommand.swift in Sources */,
+				4F5ECFB0304CC92600344A30 /* EmoteManager.swift in Sources */,
+				4F5ECFB1304CC92600344A30 /* SplitPaneView.swift in Sources */,
+				4F5ECFB2304CC92600344A30 /* TwitchChatClientApp.swift in Sources */,
+				4F5ECFB3304CC92600344A30 /* EmoteInfo.swift in Sources */,
+				4F5ECFB4304CC92600344A30 /* SidebarView.swift in Sources */,
+				4F5ECFB5304CC92600344A30 /* EmotePickerView.swift in Sources */,
+				4F5ECFB6304CC92600344A30 /* SplitLayoutView.swift in Sources */,
+				4F5ECFB7304CC92600344A30 /* ChatView.swift in Sources */,
+				4F5ECFFB304CC92600344A30 /* ChatSearchBar.swift in Sources */,
+				A11E000000000000000000A4 /* PinnedMessageView.swift in Sources */,
+				4F5ECFB8304CC92600344A30 /* IRCMessageParser.swift in Sources */,
+				4F5ECFB9304CC92600344A30 /* MessageSegmentBuilder.swift in Sources */,
+				4F5ECFBA304CC92600344A30 /* ContentView.swift in Sources */,
+				4F5ECFBB304CC92600344A30 /* MessageRowView.swift in Sources */,
+				4F5ECFBC304CC92600344A30 /* TwitchAuthManager.swift in Sources */,
+				4F5ECFBD304CC92600344A30 /* AppConfig.swift in Sources */,
+				4F5ECFBE304CC92600344A30 /* ChannelStore.swift in Sources */,
+				4F5ECFBF304CC92600344A30 /* TwitchIRCClient.swift in Sources */,
+				4F5ECFC0304CC92600344A30 /* EmoteImageCache.swift in Sources */,
+				4F5ECFC0304CC92600344B01 /* MemoryPressureMonitor.swift in Sources */,
+				4F5ECFC1304CC92600344A30 /* SplitLayout.swift in Sources */,
+				4F5ECFC2304CC92600344A30 /* TwitchMessage.swift in Sources */,
+				4F5ECFC3304CC92600344A30 /* HelixClient.swift in Sources */,
+				A11E00000000000000000002 /* MentionSoundPlayer.swift in Sources */,
+				A11E00000000000000000012 /* TwitchPubSubClient.swift in Sources */,
+				A11E000000000000000000F2 /* TwitchGQLClient.swift in Sources */,
+				A11E00000000000000000024 /* WhisperStore.swift in Sources */,
+				A11E00000000000000000022 /* TwitchEventSubClient.swift in Sources */,
+				4F5ECFC4304CC92600344A30 /* WindowAccessor.swift in Sources */,
+				4F5ECF50710E967237F1270F /* TitlebarInset.swift in Sources */,
+				4F5ECFC5304CC92600344A30 /* ChatInputView.swift in Sources */,
+				4F5ECFB4ED80F99DF7AF3701 /* ChannelEntryAlert.swift in Sources */,
+				4F5ECFB4ED80F99DF7AF4A01 /* PaneDragAndDrop.swift in Sources */,
+				7A1D0E5C2B3F4A6D8E9F1B01 /* NewWindowDragHint.swift in Sources */,
+				4F5ECFD1304CC92600344A30 /* AnimatedImageDecoder.swift in Sources */,
+				4F5ECFD3304CC92600344A30 /* AnimatedEmoteView.swift in Sources */,
+				4F5ECFD5304CC92600344A30 /* FlowLayout.swift in Sources */,
+				7A1C0DE1304CC92600344A31 /* NativeChatList.swift in Sources */,
+				C5E1EC710000000000000002 /* ChatSelection.swift in Sources */,
+				BF16C388C8F742FF8A1D634D /* TwitchUserProfile.swift in Sources */,
+				C56693A3CFF34463976FFD5D /* UserCardView.swift in Sources */,
+				7A1C0E5B9D2F4A6E8B3C1D01 /* ProfileSheet.swift in Sources */,
+				A11E00000000000000000028 /* WhisperListView.swift in Sources */,
+				A11E00000000000000000026 /* WhisperBubbleRow.swift in Sources */,
+				B10B00000000000000000002 /* ScrollEdgeBlur.swift in Sources */,
+				B10B00000000000000000012 /* VariableBlur.swift in Sources */,
+				CA7A10CA7A10CA7A10000002 /* ChatOverlayWindowController.swift in Sources */,
+				CA7A10CA7A10CA7A10000004 /* ChatOverlayView.swift in Sources */,
+			);
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		000000000000000011000000 /* Debug configuration for PBXProject "TwitchChatClient" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				APPLETVOS_DEPLOYMENT_TARGET = 27.0;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DRIVERKIT_DEPLOYMENT_TARGET = 27.0;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PROJECT_UNIQUE_VALUE = MBWTKAUK;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				WATCHOS_DEPLOYMENT_TARGET = 27.0;
+				XROS_DEPLOYMENT_TARGET = 27.0;
+			};
+			name = Debug;
+		};
+		000000000000000012000000 /* Release configuration for PBXProject "TwitchChatClient" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				APPLETVOS_DEPLOYMENT_TARGET = 27.0;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++20";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DRIVERKIT_DEPLOYMENT_TARGET = 27.0;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 27.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PROJECT_UNIQUE_VALUE = MBWTKAUK;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				WATCHOS_DEPLOYMENT_TARGET = 27.0;
+				XROS_DEPLOYMENT_TARGET = 27.0;
+			};
+			name = Release;
+		};
+		000000000000000111000000 /* Debug configuration for PBXNativeTarget "Swifterino" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = Swifterino;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
+				AUTOMATION_APPLE_EVENTS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_INCOMING_NETWORK_CONNECTIONS = NO;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;
+				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
+				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
+				ENABLE_RESOURCE_ACCESS_CAMERA = NO;
+				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
+				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
+				ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY = NO;
+				ENABLE_RESOURCE_ACCESS_PRINTING = NO;
+				ENABLE_RESOURCE_ACCESS_USB = NO;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Swifterino;
+				INFOPLIST_KEY_CFBundleName = Swifterino;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "vibecoded by BzzVanet";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.BzzVanet.Swifterino;
+				PRODUCT_NAME = Swifterino;
+				REGISTER_APP_GROUPS = YES;
+				RUNTIME_EXCEPTION_ALLOW_DYLD_ENVIRONMENT_VARIABLES = NO;
+				RUNTIME_EXCEPTION_ALLOW_JIT = NO;
+				RUNTIME_EXCEPTION_ALLOW_UNSIGNED_EXECUTABLE_MEMORY = NO;
+				RUNTIME_EXCEPTION_DEBUGGING_TOOL = NO;
+				RUNTIME_EXCEPTION_DISABLE_EXECUTABLE_PAGE_PROTECTION = NO;
+				RUNTIME_EXCEPTION_DISABLE_LIBRARY_VALIDATION = NO;
+				SDKROOT = auto;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = macosx;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		000000000000000112000000 /* Release configuration for PBXNativeTarget "Swifterino" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = Swifterino;
+				ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS = YES;
+				AUTOMATION_APPLE_EVENTS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_INCOMING_NETWORK_CONNECTIONS = NO;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
+				ENABLE_PREVIEWS = YES;
+				ENABLE_RESOURCE_ACCESS_AUDIO_INPUT = NO;
+				ENABLE_RESOURCE_ACCESS_BLUETOOTH = NO;
+				ENABLE_RESOURCE_ACCESS_CALENDARS = NO;
+				ENABLE_RESOURCE_ACCESS_CAMERA = NO;
+				ENABLE_RESOURCE_ACCESS_CONTACTS = NO;
+				ENABLE_RESOURCE_ACCESS_LOCATION = NO;
+				ENABLE_RESOURCE_ACCESS_PHOTO_LIBRARY = NO;
+				ENABLE_RESOURCE_ACCESS_PRINTING = NO;
+				ENABLE_RESOURCE_ACCESS_USB = NO;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = Swifterino;
+				INFOPLIST_KEY_CFBundleName = Swifterino;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "vibecoded by BzzVanet";
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
+				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphoneos*]" = UIStatusBarStyleDefault;
+				"INFOPLIST_KEY_UIStatusBarStyle[sdk=iphonesimulator*]" = UIStatusBarStyleDefault;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.BzzVanet.Swifterino;
+				PRODUCT_NAME = Swifterino;
+				REGISTER_APP_GROUPS = YES;
+				RUNTIME_EXCEPTION_ALLOW_DYLD_ENVIRONMENT_VARIABLES = NO;
+				RUNTIME_EXCEPTION_ALLOW_JIT = NO;
+				RUNTIME_EXCEPTION_ALLOW_UNSIGNED_EXECUTABLE_MEMORY = NO;
+				RUNTIME_EXCEPTION_DEBUGGING_TOOL = NO;
+				RUNTIME_EXCEPTION_DISABLE_EXECUTABLE_PAGE_PROTECTION = NO;
+				RUNTIME_EXCEPTION_DISABLE_LIBRARY_VALIDATION = NO;
+				SDKROOT = auto;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SUPPORTED_PLATFORMS = macosx;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		000000000000000010000000 /* Build configuration list for PBXProject "TwitchChatClient" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000011000000 /* Debug configuration for PBXProject "TwitchChatClient" */,
+				000000000000000012000000 /* Release configuration for PBXProject "TwitchChatClient" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		000000000000000110000000 /* Build configuration list for PBXNativeTarget "Swifterino" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000111000000 /* Debug configuration for PBXNativeTarget "Swifterino" */,
+				000000000000000112000000 /* Release configuration for PBXNativeTarget "Swifterino" */,
+			);
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 000000000000000000000000 /* Project object */;
+}

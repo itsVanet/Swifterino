@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Merge these keys into your app target's Info.plist (Xcode: target > Info tab
+  lets you add "URL Types" visually instead, which is easier — see README.md).
+-->
+<plist version="1.0">
+<dict>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.yourcompany.TwitchChatClient.oauth</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>twitchchat</string>
+            </array>
+        </dict>
+    </array>
+</dict>
+</plist>
