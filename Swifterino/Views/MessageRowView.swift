@@ -387,7 +387,7 @@ struct MessageRowView: View {
                         LinkText(text: text, url: url, font: chatFont)
                             .flowSelectable(selection.map { $0.atomBase + block.id } ?? -1)
                     case .emote(let emote, let overlaysPrevious):
-                        AnimatedEmoteView(emote: emote, isOverlay: overlaysPrevious)
+                        AnimatedEmoteView(emote: emote, isOverlay: overlaysPrevious, allowsAnimation: block.animates)
                             .flowOverlay(overlaysPrevious)
                             .flowSelectable(selection.map { $0.atomBase + block.id } ?? -1)
                     }
@@ -494,11 +494,15 @@ struct MessageRowView: View {
         }
         let id: Int
         let kind: Kind
+        /// Emotes beyond `EmoteLimits.maxAnimatedPerMessage` in one message
+        /// are drawn as stills.
+        var animates = true
     }
 
     private func blocks(from atoms: [ChatAtom]) -> [ChatBlock] {
         var result: [ChatBlock] = []
         var runStart = 0
+        var emoteCount = 0
         var run: [String] = []
         func flush() {
             guard !run.isEmpty else { return }
@@ -515,7 +519,12 @@ struct MessageRowView: View {
                 result.append(ChatBlock(id: index, kind: .link(text: text, url: url)))
             case .emote(let emote, let overlaysPrevious):
                 flush()
-                result.append(ChatBlock(id: index, kind: .emote(emote, overlaysPrevious: overlaysPrevious)))
+                result.append(ChatBlock(
+                    id: index,
+                    kind: .emote(emote, overlaysPrevious: overlaysPrevious),
+                    animates: emoteCount < EmoteLimits.maxAnimatedPerMessage
+                ))
+                emoteCount += 1
             }
         }
         flush()

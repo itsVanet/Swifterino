@@ -278,6 +278,9 @@ final class ChannelStore {
     private var channelBadgeTitlesByChannel: [String: [String: [String: String]]] = [:]
 
     private static let savedChannelsDefaultsKey = "swifterino.savedChannels"
+    /// The channel shown in the active pane when the layout last changed, so a
+    /// relaunch without Restore Layout still opens the chat last in use.
+    private static let lastActiveChannelDefaultsKey = "swifterino.lastActiveChannel"
     /// Channel login -> name chosen with "Rename Channel".
     private static let channelAliasesDefaultsKey = "swifterino.channelAliases"
     private static var registeredTerminationFlush = false
@@ -529,12 +532,19 @@ final class ChannelStore {
         // the app always opens to an empty channel list, since nothing else
         // remembers what was added between launches.
         let savedNames = Self.loadSavedChannelNames()
+        // Read before the channels are added: assigning them to panes
+        // triggers `persistLayout`, which would overwrite it.
+        let lastActiveChannelID = UserDefaults.standard.string(forKey: Self.lastActiveChannelDefaultsKey)
         let restoredLayout = restoreLayoutIfRequested(savedChannelNames: savedNames)
         for savedName in savedNames {
             addChannel(savedName, assignToPane: !restoredLayout)
         }
         if restoredLayout, let restoredChannelID = activePane?.channelID {
             selectedChannelID = restoredChannelID
+        } else if !restoredLayout, let lastActiveChannelID, channel(id: lastActiveChannelID) != nil {
+            // Without Restore Layout the first channel lands in the pane;
+            // show the one that was last in use instead.
+            showInActivePane(lastActiveChannelID)
         }
         // A chat dragged out of another window into this brand-new one.
         if let handoff = Self.pendingHandoffChannelID {
@@ -565,6 +575,10 @@ final class ChannelStore {
         }
         if let data = try? JSONEncoder().encode(layout) {
             UserDefaults.standard.set(data, forKey: Self.savedLayoutDefaultsKey)
+        }
+        if let activeChannelID = layoutRows.lazy.flatMap(\.panes).first(where: { $0.id == activePaneID })?.channelID,
+           channel(id: activeChannelID) != nil {
+            UserDefaults.standard.set(activeChannelID, forKey: Self.lastActiveChannelDefaultsKey)
         }
     }
 

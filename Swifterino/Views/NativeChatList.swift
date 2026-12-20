@@ -76,6 +76,10 @@ struct NativeChatList: NSViewRepresentable {
     }
 
     private func apply(to scroll: ChatScrollView, list: ChatListView) {
+        // Scrolling done while applying (pin to the end, new insets) reports
+        // back into SwiftUI state; that must not happen inside this update.
+        list.beginUpdate()
+        defer { list.endUpdate() }
         if scroll.hasVerticalScroller != showsScrollIndicators { scroll.hasVerticalScroller = showsScrollIndicators }
         scroll.onSwipeScroll = { [weak list, onSwipeScroll, swipeState] event in
             let consumed = onSwipeScroll(event)
@@ -374,6 +378,9 @@ final class ChatListView: NSView {
     // Scrolling.
     private var topInset: CGFloat = 0
     private var bottomInset: CGFloat = 0
+    private var updateDepth = 0
+    private var deferredPublish = false
+    private var deferredForceNotFollowing = false
     private var isProgrammaticScroll = false
     private var needsInitialPin = true
     /// Set while a pin to the end is held back during a rubber-band: the old end.
@@ -458,6 +465,24 @@ final class ChatListView: NSView {
         self.isFollowing = isFollowing
         self.onRightMouseDown = onRightMouseDown
         self.onScrollOffset = onScrollOffset
+    }
+
+    /// While SwiftUI is updating this view (`updateNSView`), scroll changes
+    /// must not write SwiftUI state ("Modifying state during view update").
+    /// They are remembered and published once, right after the update.
+    func beginUpdate() { updateDepth += 1 }
+
+    func endUpdate() {
+        updateDepth -= 1
+        guard updateDepth == 0, deferredPublish else { return }
+        deferredPublish = false
+        let forceNotFollowing = deferredForceNotFollowing
+        deferredForceNotFollowing = false
+        Task { @MainActor [weak self] in
+            guard let self, let clip = self.clip else { return }
+            self.onScrollOffset(clip.bounds.origin.y, clip.bounds.height)
+            self.publishScrollState(forceNotFollowing: forceNotFollowing)
+        }
     }
 
     func setInsets(top: CGFloat, bottom: CGFloat) {
@@ -738,7 +763,11 @@ final class ChatListView: NSView {
 
     func clipBoundsChanged() {
         guard let clip else { return }
-        onScrollOffset(clip.bounds.origin.y, clip.bounds.height)
+        if updateDepth > 0 {
+            deferredPublish = true
+        } else {
+            onScrollOffset(clip.bounds.origin.y, clip.bounds.height)
+        }
         settlePendingPin(clip)
         // The pane was resized vertically: a following chat stays at its end.
         if abs(clip.bounds.height - lastClipHeight) > 0.5 {
@@ -752,6 +781,11 @@ final class ChatListView: NSView {
     }
 
     private func publishScrollState(forceNotFollowing: Bool = false) {
+        if updateDepth > 0 {
+            deferredPublish = true
+            deferredForceNotFollowing = deferredForceNotFollowing || forceNotFollowing
+            return
+        }
         // Mid-bounce the document has grown past what the clip shows; that is not the user leaving the end.
         guard let clip, let isFollowing, pendingPinBase == nil || forceNotFollowing else { return }
         let atBottom = clip.bounds.maxY >= totalHeight + bottomInset - 4
@@ -964,12 +998,20 @@ final class ChatListView: NSView {
     /// The size an emote occupies before (and after) its image arrives.
     private static func reservedSize(for emote: EmoteInfo, height: CGFloat) -> CGSize {
         if let width = emote.pixelWidth, let pixelHeight = emote.pixelHeight, width > 0, pixelHeight > 0 {
-            return CGSize(width: height * CGFloat(width) / CGFloat(pixelHeight), height: height)
+            return EmoteLayout.slotSize(aspect: CGFloat(width) / CGFloat(pixelHeight), height: height)
         }
         if let aspect = EmoteImageCache.shared.aspectRatio(for: emote.imageURL) {
-            return CGSize(width: height * aspect, height: height)
+            return EmoteLayout.slotSize(aspect: aspect, height: height)
         }
         return CGSize(width: height, height: height)
+    }
+
+    /// Text items that may be split across lines when wider than the row.
+    private static func breaksByCharacter(_ kind: ChatItem.Kind) -> Bool {
+        switch kind {
+        case .word, .link: return true
+        default: return false
+        }
     }
 
     // MARK: Placing rows (arithmetic only)
@@ -1028,8 +1070,8 @@ final class ChatListView: NSView {
                 lineHeight = max(lineHeight, size.height)
                 continue
             }
-            // One word wider than the whole line: break it by character.
-            if size.width > contentWidth, case .word = item.kind {
+            // One word or link wider than the whole line: break it by character.
+            if size.width > contentWidth, Self.breaksByCharacter(item.kind) {
                 if x > left {
                     x = left
                     lineY += lineHeight + Self.verticalSpacing
@@ -1145,7 +1187,10 @@ final class ChatListView: NSView {
     private func drawEmote(_ emote: EmoteInfo, in frame: CGRect, rowVisible: Bool, now: TimeInterval) {
         let asset = EmoteImageCache.shared.asset(for: emote)
         if let image = currentImage(of: asset, animated: animatesEmotes && rowVisible, now: now) {
-            image.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            // Aspect-fit and centred: a slot is wider/taller than a thin image.
+            let aspect = image.size.height > 0 ? image.size.width / image.size.height : 1
+            let target = EmoteLayout.fit(aspect: aspect, in: frame)
+            image.draw(in: target, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         } else if asset.hasFailed {
             (emote.name as NSString).draw(at: frame.origin, withAttributes: [
                 .font: style.font, .foregroundColor: NSColor.secondaryLabelColor,
@@ -1203,7 +1248,7 @@ final class ChatListView: NSView {
             _ = asset.image
             _ = asset.hasFailed
         } onChange: { [weak self] in
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.trackedAssets.remove(id)
                 self.assetChanged()

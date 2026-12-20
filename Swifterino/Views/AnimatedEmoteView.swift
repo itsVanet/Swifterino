@@ -20,12 +20,16 @@ struct AnimatedEmoteView: View {
     /// A zero-width emote drawn on top of the previous one: it must not
     /// intercept the hover that belongs to the emote underneath.
     var isOverlay = false
+    /// False once the message already holds `EmoteLimits.maxAnimatedPerMessage`
+    /// emotes: this one then shows its first frame only.
+    var allowsAnimation = true
     @Environment(\.isChatPaneActive) private var isPaneActive
     @Environment(\.isChatRowOnScreen) private var isRowOnScreen
     private let animationClock = EmoteAnimationClock.shared
 
     /// Whether this emote may animate, per Settings ▸ Appearance ▸ Animated Emotes.
     private var animates: Bool {
+        guard allowsAnimation else { return false }
         switch AppSettings.shared.animatedEmoteMode {
         case .always: return true
         case .activePane: return isPaneActive
@@ -43,10 +47,10 @@ struct AnimatedEmoteView: View {
     private var reservedSize: CGSize? {
         let height = EmoteImageCache.shared.targetHeight
         if let width = emote.pixelWidth, let pixelHeight = emote.pixelHeight, width > 0, pixelHeight > 0 {
-            return CGSize(width: height * CGFloat(width) / CGFloat(pixelHeight), height: height)
+            return EmoteLayout.slotSize(aspect: CGFloat(width) / CGFloat(pixelHeight), height: height)
         }
         if let aspect = EmoteImageCache.shared.aspectRatio(for: emote.imageURL) {
-            return CGSize(width: height * aspect, height: height)
+            return EmoteLayout.slotSize(aspect: aspect, height: height)
         }
         return nil
     }

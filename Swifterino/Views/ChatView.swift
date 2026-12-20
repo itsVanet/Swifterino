@@ -5,34 +5,58 @@ struct ChatView: View {
     var channel: TwitchChannel
     var store: ChannelStore
     var emoteManager: EmoteManager
-    /// The split pane hosting this chat; lets it recognise a "go to message"
-    /// request aimed at it. `nil` for the popup overlay, which never jumps.
-    var paneID: SplitPane.ID? = nil
-    var topContentInset: CGFloat = SplitPaneView.headerHeight
-    var bottomContentInset: CGFloat = SplitPaneView.inputHeight
+    var topContentInset: CGFloat
+    var bottomContentInset: CGFloat
     /// `false` for the popup overlay, which has no use for a scrollbar.
-    var showsScrollIndicators: Bool = true
+    var showsScrollIndicators: Bool
     /// `false` for the popup overlay, which cannot be interacted with.
-    var allowsTextSelection: Bool = true
+    var allowsTextSelection: Bool
     /// Asks this list to scroll to (and flash) a message — used by the pane's
     /// in-chat search. Each request has its own `id`, so repeats still fire.
-    var jumpRequest: ChatJumpRequest? = nil
+    var jumpRequest: ChatJumpRequest?
     @Binding var isFollowingLatestMessages: Bool
     @Binding var hasUnreadMessagesBelow: Bool
     @Binding var scrollToLatestRequestID: UUID
 
+    /// State and logic of this list (see `ChatViewModel`).
+    @State private var viewModel: ChatViewModel
+
     private let bottomAnchorID = "chat-bottom-anchor"
 
-    /// Content height pinned while the user is within reach of the top of the
-    /// scrollback. `LazyVStack` keeps swapping estimated and measured heights
-    /// for rows entering/leaving the realized window, which resizes the
-    /// scroll view's document by a few points at a time. Every resize makes
-    /// AppKit's clip view re-clamp the offset to its resting position, which
-    /// cuts the elastic top bounce short. Pinning the reported height keeps
-    /// the document size constant until the user leaves the top.
-    @State private var frozenContentHeight: CGFloat?
-
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isChatPaneActive) private var isPaneActive
+    @Environment(\.chatTextColorOverride) private var textColorOverride
+
+    /// - Parameter paneID: The split pane hosting this chat; lets it
+    ///   recognise a "go to message" request aimed at it. `nil` for the popup
+    ///   overlay, which never jumps.
+    init(
+        channel: TwitchChannel,
+        store: ChannelStore,
+        emoteManager: EmoteManager,
+        paneID: SplitPane.ID? = nil,
+        topContentInset: CGFloat = SplitPaneView.headerHeight,
+        bottomContentInset: CGFloat = SplitPaneView.inputHeight,
+        showsScrollIndicators: Bool = true,
+        allowsTextSelection: Bool = true,
+        jumpRequest: ChatJumpRequest? = nil,
+        isFollowingLatestMessages: Binding<Bool>,
+        hasUnreadMessagesBelow: Binding<Bool>,
+        scrollToLatestRequestID: Binding<UUID>
+    ) {
+        self.channel = channel
+        self.store = store
+        self.emoteManager = emoteManager
+        self.topContentInset = topContentInset
+        self.bottomContentInset = bottomContentInset
+        self.showsScrollIndicators = showsScrollIndicators
+        self.allowsTextSelection = allowsTextSelection
+        self.jumpRequest = jumpRequest
+        _isFollowingLatestMessages = isFollowingLatestMessages
+        _hasUnreadMessagesBelow = hasUnreadMessagesBelow
+        _scrollToLatestRequestID = scrollToLatestRequestID
+        _viewModel = State(initialValue: ChatViewModel(store: store, paneID: paneID))
+    }
 
     /// Writes to the follow state animate (the pane's "Latest messages"
     /// button slides in and out). Built here rather than by the pane, so the
@@ -49,98 +73,8 @@ struct ChatView: View {
         )
     }
 
-    /// Hover/tap state shared with the rows (see `ChatListInteractions`).
-    @State private var interactions = ChatListInteractions()
-
-    /// Whether a pin to the latest message is already queued (see
-    /// `scrollToLatest`). A class, so flipping it never re-renders the list.
-    @State private var pinState = PinToLatestState()
-
-    /// The ⌘ + swipe-to-reply gesture (see `SwipeReplyModel`).
-    @State private var swipeReply = SwipeReplyModel()
-
-    /// Click-and-drag text selection across rows (see `ChatSelection.swift`).
-    @State private var selection = ChatSelectionController()
-    /// Whisper threads are bubbles, not chat lines; they have no selection.
-    private var supportsTextSelection: Bool { allowsTextSelection && !isWhisperChat }
-
-    /// The one user-card popover of this list (rows no longer carry their
-    /// own). Kept in its own observable model so that following the scroll
-    /// offset re-evaluates only `UserCardAnchor`, never this view.
-    @State private var cardModel = UserCardModel()
-
-    /// A reply's quoted line was clicked (SwiftUI list): the id of the parent
-    /// message to scroll to, consumed inside the `ScrollViewReader`.
-    @State private var replyJumpRequest: String?
-    /// Flashes the row a reply click or "Go to message" scrolled to.
-    @State private var jumpHighlight = JumpHighlightModel()
-
-    /// The read-only Mentions feed: rows show their source channel and offer
-    /// "Go to message".
-    private var isMentionsFeed: Bool { channel.id == ChannelStore.mentionsChannelID }
-    /// A whisper conversation: rows are iMessage-style bubbles instead of chat lines.
-    private var isWhisperChat: Bool { ChannelStore.isWhisperConversationID(channel.id) }
-
-    /// Messages that open a new time group in a whisper conversation: the
-    /// first one, and any after a pause of 3 minutes or more.
-    private static let whisperTimeGap: TimeInterval = 3 * 60
-
-    private func whisperTimeHeaderIDs() -> Set<String> {
-        var ids = Set<String>()
-        var previous: Date?
-        for message in channel.messages where !message.isSystemMessage {
-            if previous.map({ message.timestamp.timeIntervalSince($0) >= Self.whisperTimeGap }) ?? true {
-                ids.insert(message.id)
-            }
-            previous = message.timestamp
-        }
-        return ids
-    }
-
-    private func isOutgoingWhisper(_ message: TwitchMessage) -> Bool {
-        message.username.caseInsensitiveCompare(store.currentUserLogin ?? "") == .orderedSame
-    }
-
-    /// The last bubble of each run gets the iMessage-style tail: a run is
-    /// consecutive messages from the same side, broken by the other side, a
-    /// notice, or a new time group.
-    private func whisperTailIDs(timeHeaderIDs: Set<String>) -> Set<String> {
-        var ids = Set<String>()
-        let messages = channel.messages
-        for (index, message) in messages.enumerated() where !message.isSystemMessage {
-            guard index + 1 < messages.count else { ids.insert(message.id); continue }
-            let next = messages[index + 1]
-            if next.isSystemMessage
-                || timeHeaderIDs.contains(next.id)
-                || isOutgoingWhisper(next) != isOutgoingWhisper(message) {
-                ids.insert(message.id)
-            }
-        }
-        return ids
-    }
-
-    @ViewBuilder
-    private func messageRow(_ message: TwitchMessage, timeHeaderIDs: Set<String>, tailIDs: Set<String>, trackAnchor: Bool = true) -> some View {
-        if isWhisperChat {
-            WhisperBubbleRow(
-                message: message,
-                isOutgoing: isOutgoingWhisper(message),
-                showsTimeHeader: timeHeaderIDs.contains(message.id),
-                showsTail: tailIDs.contains(message.id)
-            )
-        } else {
-            MessageRowView(
-                message: message,
-                emoteManager: emoteManager,
-                store: store,
-                isMentionsFeed: isMentionsFeed,
-                listInteractions: interactions,
-                isCardAnchor: trackAnchor && cardModel.target?.messageID == message.id,
-                jumpHighlight: jumpHighlight
-            )
-            .modifier(SwipeReplyEffect(messageID: message.id, model: swipeReply))
-        }
-    }
+    private var isMentionsFeed: Bool { ChatViewModel.isMentionsFeed(channel) }
+    private var isWhisperChat: Bool { ChatViewModel.isWhisperChat(channel) }
 
     /// Chats are drawn by the native list (`NativeChatList`); whisper
     /// conversations (iMessage-style bubbles) keep the SwiftUI list.
@@ -152,10 +86,6 @@ struct ChatView: View {
             nativeBody
         }
     }
-
-    @Environment(\.isChatPaneActive) private var isPaneActive
-    @Environment(\.chatTextColorOverride) private var textColorOverride
-    @State private var nativeController = NativeChatController()
 
     private var animatesEmotes: Bool {
         switch AppSettings.shared.animatedEmoteMode {
@@ -179,23 +109,18 @@ struct ChatView: View {
             allowsSelection: allowsTextSelection,
             textColorOverride: textColorOverride,
             animatesEmotes: animatesEmotes,
-            controller: nativeController,
-            interactions: interactions,
+            controller: viewModel.nativeController,
+            interactions: viewModel.interactions,
             isFollowing: animatedFollowing,
-            onRightMouseDown: { event, view in handleRightClick(event, in: view) },
-            onSwipeScroll: { event in
-                guard !isMentionsFeed else { return false }
-                return swipeReply.handle(event, hovered: interactions.hoveredMessage) {
-                    store.composeReply(to: $0)
-                }
-            },
-            swipeState: { (swipeReply.messageID, swipeReply.offset) },
-            onScrollOffset: { y, viewHeight in cardModel.scrolled(to: y, viewHeight: viewHeight) }
+            onRightMouseDown: { event, view in viewModel.handleRightClick(event, in: view, channel: channel) },
+            onSwipeScroll: { event in viewModel.handleSwipeScroll(event, channel: channel) },
+            swipeState: { (viewModel.swipeReply.messageID, viewModel.swipeReply.offset) },
+            onScrollOffset: { y, viewHeight in viewModel.cardModel.scrolled(to: y, viewHeight: viewHeight) }
         )
         // Space in which username taps report their position; the user card
         // popover is anchored to that point.
         .coordinateSpace(name: ChatListInteractions.spaceName)
-        .overlay { UserCardAnchor(model: cardModel, store: store, emoteManager: emoteManager) }
+        .overlay { UserCardAnchor(model: viewModel.cardModel, store: store, emoteManager: emoteManager) }
         .onChange(of: channel.messages.last?.id) {
             // The native list pins itself to the end while following.
             if !isFollowingLatestMessages { hasUnreadMessagesBelow = true }
@@ -203,9 +128,9 @@ struct ChatView: View {
         .onChange(of: isFollowingLatestMessages) { _, isFollowing in
             followingChanged(isFollowing)
         }
-        .onChange(of: replyJumpRequest) { _, id in
+        .onChange(of: viewModel.replyJumpRequest) { _, id in
             guard let id else { return }
-            replyJumpRequest = nil
+            viewModel.replyJumpRequest = nil
             nativeJump(to: id)
         }
         .onChange(of: jumpRequest) { _, request in
@@ -214,48 +139,39 @@ struct ChatView: View {
         }
         .onChange(of: scrollToLatestRequestID) {
             animatedFollowing.wrappedValue = true
-            nativeController.scrollToBottom()
+            viewModel.nativeController.scrollToBottom()
         }
         .onAppear {
-            interactions.onUsernameTap = { message, point in
-                store.loadUserProfileIfNeeded(login: message.username)
-                cardModel.open(
-                    UserCardModel.Target(
-                        messageID: message.id,
-                        login: message.username,
-                        displayName: message.displayName,
-                        channelID: message.channel
-                    ),
-                    at: point
-                )
-            }
-            interactions.onAnchorRect = { rect in cardModel.anchorMoved(to: rect) }
-            interactions.onReplyTap = { handleReplyTap($0) }
-            // A freshly mounted chat starts at the bottom, "caught up".
-            channel.isAtBottom = true
-            channel.unreadCount = 0
-            if let targetID = takeJumpTarget() {
+            viewModel.listDidAppear(channel: channel)
+            if let targetID = viewModel.takeJumpTarget(channel: channel) {
                 DispatchQueue.main.async { nativeJump(to: targetID) }
             }
         }
-        .onDisappear {
-            channel.isAtBottom = false
-            channel.isReadingHistory = false
-        }
+        .onDisappear { viewModel.listDidDisappear(channel: channel) }
     }
 
     /// Leaves follow mode, then centres the message and flashes it.
     private func nativeJump(to messageID: String) {
         animatedFollowing.wrappedValue = false
         hasUnreadMessagesBelow = false
-        nativeController.scroll(toMessage: messageID)
+        viewModel.nativeController.scroll(toMessage: messageID)
         DispatchQueue.main.async { channel.isAtBottom = false }
     }
 
+    private func messageRow(_ message: TwitchMessage, layout: WhisperThreadLayout) -> some View {
+        WhisperBubbleRow(
+            message: message,
+            isOutgoing: layout.outgoingIDs.contains(message.id),
+            showsTimeHeader: layout.timeHeaderIDs.contains(message.id),
+            showsTail: layout.tailIDs.contains(message.id)
+        )
+    }
+
+    /// The whisper conversation list: iMessage-style bubbles in a SwiftUI
+    /// scroll view (the native list draws chat lines only).
     @ViewBuilder
     private var legacyBody: some View {
-        let timeHeaderIDs = isWhisperChat ? whisperTimeHeaderIDs() : []
-        let tailIDs = isWhisperChat ? whisperTailIDs(timeHeaderIDs: timeHeaderIDs) : []
+        let layout = viewModel.whisperLayout(for: channel)
         // No inner VStack pairing this with `ChatInputView` any more — the
         // input bar (and the header above) now float on top of this as
         // separate overlays from `SplitPaneView`, so this view is just the
@@ -267,7 +183,7 @@ struct ChatView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(channel.messages) { message in
-                            messageRow(message, timeHeaderIDs: timeHeaderIDs, tailIDs: tailIDs)
+                            messageRow(message, layout: layout)
                                 .modifier(ChatRowOnScreenTracking())
                                 .id(message.id)
                         }
@@ -294,33 +210,23 @@ struct ChatView: View {
                             scrollToLatest(using: proxy)
                         },
                         onRightMouseDown: { event, view in
-                            handleRightClick(event, in: view)
+                            viewModel.handleRightClick(event, in: view, channel: channel)
                         },
                         onSwipeScroll: { event in
-                            guard !isMentionsFeed else { return false }
-                            return swipeReply.handle(event, hovered: interactions.hoveredMessage) {
-                                store.composeReply(to: $0)
-                            }
+                            viewModel.handleSwipeScroll(event, channel: channel)
                         },
                         onScrollOffset: { y, viewHeight in
-                            cardModel.scrolled(to: y, viewHeight: viewHeight)
+                            viewModel.cardModel.scrolled(to: y, viewHeight: viewHeight)
                         },
                         onNearTopChange: { isNearTop, height in
                             // Only while reading history; a following chat is
                             // pinned to the end and must keep taking messages.
-                            frozenContentHeight = (isNearTop && !isFollowingLatestMessages) ? height : nil
+                            viewModel.frozenContentHeight = (isNearTop && !isFollowingLatestMessages) ? height : nil
                         }
                     )
                         .frame(width: 0, height: 0)
                 }
-                // Text selection: a probe the size of the content gives the
-                // controller the content's coordinate space, which rows also
-                // report their positions in.
-                .background {
-                    if supportsTextSelection { SelectionProbe(controller: selection) }
-                }
-                .coordinateSpace(name: ChatSelectionController.contentSpace)
-                .frame(height: frozenContentHeight, alignment: .topLeading)
+                .frame(height: viewModel.frozenContentHeight, alignment: .topLeading)
             }
             .scrollIndicators(showsScrollIndicators ? .automatic : .hidden)
             // The floating composer covers the bottom of this scroll view, and
@@ -334,19 +240,7 @@ struct ChatView: View {
             // Space in which username taps report their position; the user
             // card popover is anchored to that point.
             .coordinateSpace(name: ChatListInteractions.spaceName)
-            .overlay { UserCardAnchor(model: cardModel, store: store, emoteManager: emoteManager) }
-            // The selection highlight, painted above the list; it never takes a hit.
-            .overlay {
-                if supportsTextSelection {
-                    SelectionOverlay(
-                        controller: selection,
-                        topInset: topContentInset,
-                        bottomInset: bottomContentInset
-                    )
-                    .allowsHitTesting(false)
-                }
-            }
-            .environment(\.chatSelection, supportsTextSelection ? selection : nil)
+            .overlay { UserCardAnchor(model: viewModel.cardModel, store: store, emoteManager: emoteManager) }
             // The message buffer is capped. Once it reaches that limit,
             // appending a message removes the oldest one and leaves `count`
             // unchanged, so observe the newest message identity instead.
@@ -371,9 +265,9 @@ struct ChatView: View {
             // scroll-position observer. When the user naturally reaches the
             // bottom, don't issue another scroll command that can fight a
             // slow trackpad scroll at the follow threshold.
-            .onChange(of: replyJumpRequest) { _, id in
+            .onChange(of: viewModel.replyJumpRequest) { _, id in
                 guard let id else { return }
-                replyJumpRequest = nil
+                viewModel.replyJumpRequest = nil
                 jump(to: id, using: proxy)
             }
             .onChange(of: jumpRequest) { _, request in
@@ -401,7 +295,7 @@ struct ChatView: View {
                 // "Go to message" mounts this view for the source channel
                 // and leaves a request for it; honour that instead of
                 // jumping to the bottom.
-                if let targetID = takeJumpTarget() {
+                if let targetID = viewModel.takeJumpTarget(channel: channel) {
                     jump(to: targetID, using: proxy)
                 } else {
                     DispatchQueue.main.async {
@@ -410,144 +304,14 @@ struct ChatView: View {
                 }
             }
         }
-        .onAppear {
-            interactions.onUsernameTap = { message, point in
-                store.loadUserProfileIfNeeded(login: message.username)
-                cardModel.open(
-                    UserCardModel.Target(
-                        messageID: message.id,
-                        login: message.username,
-                        displayName: message.displayName,
-                        channelID: message.channel
-                    ),
-                    at: point
-                )
-            }
-            interactions.onAnchorRect = { rect in
-                cardModel.anchorMoved(to: rect)
-            }
-            interactions.onReplyTap = { handleReplyTap($0) }
-            // Closures capture only the channel and a binding, never this
-            // view, so the controller doesn't keep the view alive.
-            let selectionChannel = channel
-            selection.messages = { [weak selectionChannel] in selectionChannel?.messages ?? [] }
-            selection.emoteManager = emoteManager
-            selection.isMentionsFeed = isMentionsFeed
-            let following = animatedFollowing
-            selection.onAutoScrollUp = {
-                if following.wrappedValue { following.wrappedValue = false }
-            }
-            // A freshly-mounted chat view always starts scrolled to the
-            // bottom (see the `onAppear` above, inside the
-            // `ScrollViewReader`), so it's immediately "caught up".
-            channel.isAtBottom = true
-            channel.unreadCount = 0
-        }
-        .onDisappear {
-            // No pane displays this channel any longer (closed, or the pane
-            // switched to a different one) — it can't be "seen" arriving
-            // any more, so new messages should start counting as unread
-            // again.
-            channel.isAtBottom = false
-            channel.isReadingHistory = false
-        }
+        .onAppear { viewModel.listDidAppear(channel: channel) }
+        .onDisappear { viewModel.listDidDisappear(channel: channel) }
     }
 
-    /// Clicking a reply's quoted line: scroll to the parent message if it is
-    /// still in the scrollback; otherwise do nothing.
-    private func handleReplyTap(_ parentID: String) {
-        guard channel.messages.contains(where: { $0.id == parentID }) else { return }
-        replyJumpRequest = parentID
-    }
-
-    /// Mirrors follow mode onto the channel and clears unread state; shared by
-    /// both list implementations.
+    /// Mirrors follow mode onto the channel and clears unread state.
     private func followingChanged(_ isFollowing: Bool) {
-                // Mirrored onto the channel itself (rather than staying a
-                // pane-local `@State`) so `ChannelStore.route` can tell,
-                // for any channel, whether the user is currently looking at
-                // its latest message — that's what decides whether a new
-                // message should bump the sidebar's unread badge.
-                channel.isAtBottom = isFollowing
-                // While the user reads history, the oldest rows must not be
-                // dropped from the top of the list (see `TwitchChannel.isReadingHistory`).
-                channel.isReadingHistory = !isFollowing
-                if isFollowing {
-                    frozenContentHeight = nil
-                    // Back at the latest messages: drop what was kept while reading.
-                    channel.trimToLimit()
-                    // Scrolling back down to the bottom is exactly "caught
-                    // up" — clear whatever unread count had built up while
-                    // scrolled away, the same way opening the channel fresh
-                    // does below.
-                    channel.unreadCount = 0
-                }
-                guard isFollowing else { return }
-                hasUnreadMessagesBelow = false
-    }
-
-    /// The list's single right-click handler (rows no longer carry their
-    /// own). Right-clicking a username inserts a mention directly; anywhere
-    /// else on a chat row opens the message menu. Returns whether the click
-    /// was handled; otherwise it passes through untouched.
-    private func handleRightClick(_ event: NSEvent, in view: NSView) -> Bool {
-        guard let message = interactions.hoveredMessage, !message.isSystemMessage else { return false }
-        if interactions.isOverUsername, !isMentionsFeed {
-            store.composeMention(for: message.displayName, in: message.channel)
-            return true
-        }
-        let menu = NSMenu()
-        if let selected = nativeController.selectedText(), !selected.isEmpty {
-            menu.addItem(ClosureMenuItem(title: "Copy selection", symbol: "text.cursor") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(selected, forType: .string)
-            })
-            menu.addItem(.separator())
-        }
-        if isMentionsFeed {
-            menu.addItem(ClosureMenuItem(title: "Go to message", symbol: "arrow.right.circle") {
-                store.showMessage(message)
-            })
-        }
-        menu.addItem(ClosureMenuItem(title: "Copy message", symbol: "doc.on.doc") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(message.text, forType: .string)
-        })
-        if !isMentionsFeed, message.acceptsReplies {
-            menu.addItem(ClosureMenuItem(title: "Reply to message", symbol: "arrowshape.turn.up.left") {
-                store.composeReply(to: message)
-            })
-        }
-        // Moderators and the broadcaster can delete any ordinary message.
-        // The menu is built at click time, so when the stored role says we
-        // can't, quietly re-check it: it may be out of date (a role changed
-        // while the app was open), and the next right-click then shows the
-        // item.
-        if message.isDeletableChatLine, !message.isDeleted {
-            if store.canModerate(in: message.channel) {
-                menu.addItem(.separator())
-                menu.addItem(ClosureMenuItem(title: "Pin message", symbol: "pin") {
-                    store.pinMessage(id: message.id, in: message.channel)
-                })
-                menu.addItem(ClosureMenuItem(title: "Delete message", symbol: "trash") {
-                    store.deleteMessage(id: message.id, in: message.channel)
-                })
-            } else {
-                store.refreshSelfState(for: message.channel, minimumInterval: 30)
-            }
-        }
-        NSMenu.popUpContextMenu(menu, with: event, for: view)
-        return true
-    }
-
-    /// Consumes a pending "go to message" request addressed to this pane and
-    /// channel. Returns the message ID only if it is still in the buffer.
-    private func takeJumpTarget() -> String? {
-        guard let request = store.messageJumpRequest,
-              request.paneID == paneID,
-              request.channelID == channel.id else { return nil }
-        store.messageJumpRequest = nil
-        return channel.messages.contains(where: { $0.id == request.messageID }) ? request.messageID : nil
+        viewModel.followingChanged(isFollowing, channel: channel)
+        if isFollowing { hasUnreadMessagesBelow = false }
     }
 
     /// Leaves follow-latest mode first (so neither new messages nor layout
@@ -558,7 +322,7 @@ struct ChatView: View {
     private func jump(to messageID: String, using proxy: ScrollViewProxy) {
         animatedFollowing.wrappedValue = false
         hasUnreadMessagesBelow = false
-        jumpHighlight.show(messageID)
+        viewModel.jumpHighlight.show(messageID)
         DispatchQueue.main.async {
             withAnimation(.easeInOut(duration: 0.3)) {
                 proxy.scrollTo(messageID, anchor: .center)
@@ -580,6 +344,7 @@ struct ChatView: View {
     /// a busy chat issued several `scrollTo` calls (each a lazy-stack layout
     /// pass) for what the single queued pin already covers.
     private func scrollToLatest(using proxy: ScrollViewProxy) {
+        let pinState = viewModel.pinState
         guard !pinState.isQueued else { return }
         pinState.isQueued = true
         DispatchQueue.main.async {
@@ -597,11 +362,6 @@ struct ChatView: View {
             }
         }
     }
-}
-
-/// See `ChatView.scrollToLatest`.
-private final class PinToLatestState {
-    var isQueued = false
 }
 
 /// Observes AppKit's backing scroll view, so moving up with a mouse wheel,
@@ -1068,78 +828,6 @@ private struct ScrollPositionObserver: NSViewRepresentable {
                 }
             }
         }
-    }
-}
-
-/// A menu item that runs a closure, so the list's right-click menu needs no
-/// target object.
-private final class ClosureMenuItem: NSMenuItem {
-    private let handler: () -> Void
-
-    init(title: String, symbol: String, handler: @escaping () -> Void) {
-        self.handler = handler
-        super.init(title: title, action: #selector(fire), keyEquivalent: "")
-        target = self
-        image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-    }
-
-    required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    @objc private func fire() { handler() }
-}
-
-
-/// State of the one user card of a chat list. The card is anchored to where
-/// the username was clicked and moves with the chat as it scrolls; it closes
-/// once that spot leaves the visible area, like a popover tied to a view
-/// scrolling out of its scroll view.
-@Observable
-final class UserCardModel {
-    struct Target: Identifiable {
-        let id = UUID()
-        let messageID: String
-        let login: String
-        let displayName: String
-        let channelID: String
-    }
-
-    var target: Target?
-    /// Latest known frame of the username the card points at, in the pane's
-    /// space: the click point at first, then the username's real frame as
-    /// the row reports it (which also follows layout shifts such as the
-    /// oldest messages being trimmed).
-    var anchorRect: CGRect = .zero
-    /// Scroll offset when `anchorRect` was last updated, so a frame the row
-    /// has not re-reported yet (or never will, once the lazy list drops the
-    /// row) is still shifted by the scrolling since then.
-    private(set) var rectScrollY: CGFloat = 0
-    /// Current clip-view offset. Only read while a card is open (see
-    /// `UserCardAnchor`), so scrolling costs nothing otherwise.
-    var scrollY: CGFloat = 0
-
-    func open(_ target: Target, at point: CGPoint) {
-        anchorRect = CGRect(x: point.x - 1, y: point.y - 1, width: 2, height: 2)
-        rectScrollY = scrollY
-        self.target = target
-    }
-
-    func anchorMoved(to rect: CGRect) {
-        guard target != nil else { return }
-        anchorRect = rect
-        rectScrollY = scrollY
-    }
-
-    /// The anchor as it is right now, accounting for scrolling the row
-    /// hasn't reported yet.
-    var currentAnchorRect: CGRect {
-        anchorRect.offsetBy(dx: 0, dy: rectScrollY - scrollY)
-    }
-
-    func scrolled(to y: CGFloat, viewHeight: CGFloat) {
-        scrollY = y
-        guard target != nil else { return }
-        let midY = currentAnchorRect.midY
-        if midY < 0 || midY > viewHeight { self.target = nil }
     }
 }
 

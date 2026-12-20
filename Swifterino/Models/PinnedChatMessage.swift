@@ -276,7 +276,7 @@ struct PinnedChatMessage: Equatable, Identifiable {
 
     // MARK: - Helpers
 
-    private static func string(_ value: Any) -> String? {
+    private nonisolated static func string(_ value: Any) -> String? {
         if let string = value as? String { return string.isEmpty ? nil : string }
         if let number = value as? NSNumber { return number.stringValue }
         return nil

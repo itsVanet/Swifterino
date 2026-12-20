@@ -6,7 +6,7 @@ import AppKit
 /// scrolling box that can't show a longer description.
 struct AboutView: View {
     private var info: [String: Any] { Bundle.main.infoDictionary ?? [:] }
-    private var version: String { info["CFBundleShortVersionString"] as? String ?? "1.0" }
+    private var version: String { info["CFBundleShortVersionString"] as? String ?? "1.0.1" }
     private var build: String { info["CFBundleVersion"] as? String ?? "1" }
     private var credit: String { info["NSHumanReadableCopyright"] as? String ?? "" }
 

@@ -75,297 +75,52 @@ private struct ChannelRevealLayout: Layout {
     }
 }
 
-/// Scrolls the sidebar list while a channel row is being dragged to reorder it.
-///
-/// The native `List` reordering drag (`.onMove`) only autoscrolls at the very
-/// edge of the underlying scroll view, which here lies under the titlebar
-/// area and the bottom panel, so in practice a long list never moved. This
-/// watches for a press that starts on a channel row and, while the button
-/// stays down and the pointer is near (or past) the top or bottom of the
-/// *visible* part of the list, scrolls the list itself. The native drag keeps
-/// running untouched, so the drop target follows the scrolling.
-///
-/// Placed as a `.background` of the list: its frame is the list's frame, from
-/// which the visible viewport is derived (`topInset` is the titlebar clearance).
-private struct SidebarDragAutoscroll: NSViewRepresentable {
-    var isEnabled: Bool
-    var topInset: CGFloat
-    /// The channel whose reorderable row sits at this point (SwiftUI window
-    /// coordinates, top-left origin), if any.
-    var channelAt: (CGPoint) -> String?
-    /// While a row is dragged: the pointer in window coordinates once it has
-    /// left the sidebar (nil while still over it), and the current uptime.
-    /// Lets the store offer "drop on a chat to split" (`ChannelStore`'s
-    /// sidebar drag).
-    var onSplitDrag: (String, CGPoint?, TimeInterval) -> Void
-    /// The button went up (`drop` true) or the drag was abandoned.
-    var onSplitDragEnd: (_ drop: Bool) -> Void
-    /// Whenever this changes the list jumps back to its top. The sidebar's
-    /// search swaps the whole list content, and the table kept its old
-    /// offset, which could sit past the end of the (shorter) results and
-    /// leave the list showing nothing.
-    var scrollToTopKey: String = ""
-
-    func makeNSView(context: Context) -> TrackerView {
-        let view = TrackerView()
-        view.scrollToTopKey = scrollToTopKey
-        return view
-    }
-
-    func updateNSView(_ view: TrackerView, context: Context) {
-        if view.scrollToTopKey != scrollToTopKey {
-            view.scrollToTopKey = scrollToTopKey
-            view.scrollListToTop()
-        }
-        view.isEnabled = isEnabled
-        view.topInset = topInset
-        view.channelAt = channelAt
-        view.onSplitDrag = onSplitDrag
-        view.onSplitDragEnd = onSplitDragEnd
-    }
-
-    static func dismantleNSView(_ view: TrackerView, coordinator: ()) {
-        view.stopMonitoring()
-    }
-
-    final class TrackerView: NSView {
-        var isEnabled = true
-        var topInset: CGFloat = 0
-        var channelAt: (CGPoint) -> String? = { _ in nil }
-        var onSplitDrag: (String, CGPoint?, TimeInterval) -> Void = { _, _, _ in }
-        var onSplitDragEnd: (Bool) -> Void = { _ in }
-        var scrollToTopKey = ""
-        private var pressedChannelID: String?
-
-        private var mouseDownMonitor: Any?
-        private var timer: Timer?
-        private var pressStart: NSPoint?
-        private var lastTick: TimeInterval = 0
-
-        /// Distance from the viewport edge in which scrolling starts.
-        private static let edgeZone: CGFloat = 48
-        /// Scroll speed at full depth, in points per second.
-        private static let maxSpeed: CGFloat = 900
-        /// The press must move this far before it counts as a drag.
-        private static let dragThreshold: CGFloat = 4
-
-        // Never claims clicks; the list and the window-drag catcher keep them.
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            stopMonitoring()
-            guard window != nil else { return }
-            mouseDownMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-                MainActor.assumeIsolated { self?.handleMouseDown(event) }
-                return event
-            }
-        }
-
-        func stopMonitoring() {
-            if let mouseDownMonitor { NSEvent.removeMonitor(mouseDownMonitor) }
-            mouseDownMonitor = nil
-            stopTimer()
-        }
-
-        private func handleMouseDown(_ event: NSEvent) {
-            guard isEnabled, let window, event.window === window else { return }
-            let local = convert(event.locationInWindow, from: nil)
-            guard bounds.contains(local) else { return }
-            // Only presses on the visible list count. This view also spans
-            // the titlebar clearance (`topInset`), where rows that were
-            // scrolled up still sit, hidden behind the chrome; a press there
-            // drags the window, and treating it as a row press made the
-            // tracker autoscroll the list to the top while the window moved
-            // (the pointer stays in the top edge zone during a window drag).
-            let fromTop = isFlipped ? local.y : bounds.height - local.y
-            guard fromTop >= topInset else { return }
-            // SwiftUI's global space: window content, origin at the top left.
-            let contentHeight = window.contentView?.bounds.height ?? window.frame.height
-            let swiftUIPoint = CGPoint(x: event.locationInWindow.x, y: contentHeight - event.locationInWindow.y)
-            guard let channelID = channelAt(swiftUIPoint) else { return }
-            pressedChannelID = channelID
-            pressStart = NSEvent.mouseLocation
-            lastTick = ProcessInfo.processInfo.systemUptime
-            startTimer()
-        }
-
-        private func startTimer() {
-            guard timer == nil else { return }
-            // `.common` so it also fires while AppKit tracks the drag.
-            let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
-                MainActor.assumeIsolated { self?.tick() }
-            }
-            RunLoop.main.add(timer, forMode: .common)
-            self.timer = timer
-        }
-
-        private func stopTimer() {
-            timer?.invalidate()
-            timer = nil
-            pressStart = nil
-            pressedChannelID = nil
-        }
-
-        private func endDrag(drop: Bool) {
-            let hadDrag = pressedChannelID != nil
-            stopTimer()
-            if hadDrag { onSplitDragEnd(drop) }
-        }
-
-        private func tick() {
-            let now = ProcessInfo.processInfo.systemUptime
-            let dt = min(now - lastTick, 0.1)
-            lastTick = now
-
-            guard NSEvent.pressedMouseButtons & 1 != 0 else {
-                endDrag(drop: true)
-                return
-            }
-            guard isEnabled,
-                  let window, let start = pressStart,
-                  let scrollView = Self.listScrollView(near: self) else {
-                endDrag(drop: false)
-                return
-            }
-            let mouse = NSEvent.mouseLocation
-            guard hypot(mouse.x - start.x, mouse.y - start.y) > Self.dragThreshold else { return }
-
-            // Pointer in this view's coordinates, y measured from the top.
-            let inWindow = window.convertPoint(fromScreen: mouse)
-            let local = convert(inWindow, from: nil)
-            let y = isFlipped ? local.y : bounds.height - local.y
-            // Dragged sideways out of the sidebar (e.g. onto a chat pane):
-            // no autoscroll, but the store tracks which pane is underneath.
-            let contentHeight = window.contentView?.bounds.height ?? window.frame.height
-            let windowPoint = CGPoint(x: inWindow.x, y: contentHeight - inWindow.y)
-            let leftSidebar = local.x < -20 || local.x > bounds.width + 20
-            if let channelID = pressedChannelID {
-                onSplitDrag(channelID, leftSidebar ? windowPoint : nil, now)
-            }
-            guard !leftSidebar else { return }
-
-            let top = topInset
-            let bottom = bounds.height
-            let zone = Self.edgeZone
-            var direction: CGFloat = 0
-            var depth: CGFloat = 0
-            if y < top + zone {
-                direction = -1
-                depth = (top + zone - y) / zone
-            } else if y > bottom - zone {
-                direction = 1
-                depth = (y - (bottom - zone)) / zone
-            }
-            guard direction != 0 else { return }
-            // Faster the closer to (and further past) the edge, eased.
-            let t = min(max(depth, 0), 1.5)
-            let eased = min(t, 1) * min(t, 1)
-            let speed = Self.maxSpeed * eased * (1 + max(0, t - 1))
-            scroll(scrollView, by: direction * speed * CGFloat(dt))
-        }
-
-        /// Puts the list at its very top (the top inset included).
-        func scrollListToTop() {
-            guard let scrollView = Self.listScrollView(near: self),
-                  let document = scrollView.documentView else { return }
-            let clip = scrollView.contentView
-            let insets = scrollView.contentInsets
-            var origin = clip.bounds.origin
-            origin.y = document.isFlipped
-                ? -insets.top
-                : max(-insets.bottom, document.frame.height - clip.bounds.height + insets.top)
-            clip.scroll(to: origin)
-            scrollView.reflectScrolledClipView(clip)
-        }
-
-        private func scroll(_ scrollView: NSScrollView, by delta: CGFloat) {
-            guard let document = scrollView.documentView else { return }
-            let clip = scrollView.contentView
-            let insets = scrollView.contentInsets
-            let minY = -insets.top
-            let maxY = max(minY, document.frame.height - clip.bounds.height + insets.bottom)
-            var origin = clip.bounds.origin
-            let signed = document.isFlipped ? delta : -delta
-            let newY = min(max(origin.y + signed, minY), maxY)
-            guard abs(newY - origin.y) > 0.01 else { return }
-            origin.y = newY
-            clip.scroll(to: origin)
-            scrollView.reflectScrolledClipView(clip)
-        }
-
-        /// The sidebar list's scroll view: the table-backed one whose frame
-        /// overlaps `view`.
-        private static func listScrollView(near view: NSView) -> NSScrollView? {
-            guard let root = view.window?.contentView else { return nil }
-            let target = view.convert(view.bounds, to: nil)
-            var best: (NSScrollView, CGFloat)?
-            var stack: [NSView] = [root]
-            while let current = stack.popLast() {
-                if let scrollView = current as? NSScrollView, scrollView.documentView is NSTableView {
-                    let frame = scrollView.convert(scrollView.bounds, to: nil)
-                    let overlap = frame.intersection(target)
-                    if !overlap.isNull {
-                        let area = overlap.width * overlap.height
-                        if area > (best?.1 ?? 0) { best = (scrollView, area) }
-                    }
-                }
-                stack.append(contentsOf: current.subviews)
-            }
-            return best?.0
-        }
-    }
-}
-
 struct SidebarView: View {
     var store: ChannelStore
     var authManager: TwitchAuthManager
     @Binding var isChannelEntryPresented: Bool
     @Binding var isProfilePresented: Bool
     @Environment(\.colorScheme) private var colorScheme
-    /// Text in the sidebar's search field. Non-empty switches the list to
-    /// matching channels and whisper conversations.
-    @State private var searchQuery = ""
+    /// State and logic of the sidebar (see `SidebarViewModel`).
+    @State private var viewModel: SidebarViewModel
     @FocusState private var isSearchFocused: Bool
     /// Owned by `ContentView`, like the channel prompt: the floating sidebar
     /// must stay open while either prompt is up, or it would take the alert
     /// away with it.
     @Binding var isNewWhisperPresented: Bool
     @Binding var newWhisperError: String?
-    @State private var channelNameEntry = ""
-    /// "Rename Channel" prompt: same alert as adding a channel, filled with
-    /// the channel's current name.
-    @State private var renameChannelID: String?
-    @State private var renameText = ""
-    @State private var isRenamePresented = false
+
+    init(
+        store: ChannelStore,
+        authManager: TwitchAuthManager,
+        isChannelEntryPresented: Binding<Bool>,
+        isProfilePresented: Binding<Bool>,
+        isNewWhisperPresented: Binding<Bool>,
+        newWhisperError: Binding<String?>
+    ) {
+        self.store = store
+        self.authManager = authManager
+        _isChannelEntryPresented = isChannelEntryPresented
+        _isProfilePresented = isProfilePresented
+        _isNewWhisperPresented = isNewWhisperPresented
+        _newWhisperError = newWhisperError
+        _viewModel = State(initialValue: SidebarViewModel(store: store))
+    }
+
     /// User's choice to show only the channels currently open in a pane.
     /// Only takes effect while the arrow is offered (see
     /// `isChannelListCollapsed`).
     @AppStorage("sidebarChannelListCollapsed") private var collapseChannelList = false
 
-    /// True only while the Channels group is sliding open or shut. In that
-    /// short window the channels are drawn as one container row (see
-    /// `animatedChannelBlock`) so they can move as a single unit; the rest of
-    /// the time they are the ordinary native `List` rows.
-    @State private var isChannelListAnimating = false
-    /// Counts toggles. Only the latest one may end the animation, so the
-    /// completion or safety timer of an earlier, superseded toggle can't cut a
-    /// newer animation short.
-    @State private var channelListToggleGeneration = 0
+    /// See `SidebarViewModel.isChannelListAnimating`.
+    private var isChannelListAnimating: Bool { viewModel.isChannelListAnimating }
     /// The slide's timing, shared by the list and the chevron so they move
     /// together. A smooth (non-bouncy) curve; short enough to feel immediate.
     private static let channelListAnimation = Animation.smooth(duration: 0.22)
     /// The selection pill moving from one row to another.
     private static let selectionSlideAnimation = Animation.smooth(duration: 0.28)
 
-    /// The single run-loop turn between swapping the container in and starting
-    /// the animation; clicks in that instant are ignored.
-    @State private var isChannelListStarting = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// The arrow only appears once the list is long enough to be worth
-    /// collapsing.
-    private static let collapsibleChannelCount = 4
 
     /// Roughly the height of the traffic-light row at the top of the
     /// window. The sidebar itself extends behind that area (so its glass
@@ -426,9 +181,12 @@ struct SidebarView: View {
     private static let edgeBlur = ScrollEdgeBlurSpec(topZone: 48, bottomZone: bottomBarHeight, maxRadius: 3, minOpacity: 0.35, bottomLead: bottomBarHeight, onsetPower: 2)
 
     var body: some View {
+        // Computed once and handed on: the list, the selection pill and the
+        // unread badges all need the matches.
+        let search = viewModel.searchResults()
         List {
             if isSearching {
-                searchResults
+                searchResults(search)
             } else {
                 // The non-collapsible group at the top: one read-only chat
                 // collecting every mention of the user from the channels
@@ -503,20 +261,10 @@ struct SidebarView: View {
         // system drag-preview bubble.
         .overlay {
             GeometryReader { proxy in
-                unreadBadges(in: proxy)
+                unreadBadges(in: proxy, search: search)
                     .allowsHitTesting(false)
             }
         }
-        .channelEntryAlert(
-            isPresented: $isRenamePresented,
-            channelName: $renameText,
-            confirmTitle: "Rename",
-            title: "Rename channel",
-            message: "Enter a new name for this channel. Leave it empty to use the original name.",
-            onConfirm: {
-                if let id = renameChannelID { store.renameChannel(id, to: renameText) }
-            }
-        )
         .listStyle(.sidebar)
         // The sidebar list draws its own translucent AppKit background by
         // default, which was fighting with the single `.glassEffect()` this
@@ -564,13 +312,13 @@ struct SidebarView: View {
                 isEnabled: !isChannelListCollapsed && !isChannelListAnimating && !isSearching,
                 topInset: topChrome,
                 channelAt: { point in
-                    store.channels.first { geometry.rowFrames[$0.id]?.contains(point) == true }?.id
+                    viewModel.channel(at: point, rowFrames: geometry.rowFrames)
                 },
                 onSplitDrag: { channelID, point, now in
-                    store.updateSidebarDrag(channelID: channelID, at: point, now: now)
+                    viewModel.updateSplitDrag(channelID: channelID, at: point, now: now)
                 },
                 onSplitDragEnd: { drop in
-                    if drop { store.finishSidebarDrag() } else { store.cancelSidebarDrag() }
+                    viewModel.endSplitDrag(drop: drop)
                 },
                 scrollToTopKey: trimmedSearchQuery
             )
@@ -584,9 +332,7 @@ struct SidebarView: View {
     }
 
     /// Whether the collapse arrow is offered at all.
-    private var canCollapseChannelList: Bool {
-        store.channels.count >= Self.collapsibleChannelCount
-    }
+    private var canCollapseChannelList: Bool { viewModel.canCollapseChannelList }
 
     /// Collapsed only while the arrow exists, so a list that shrinks back
     /// below the threshold never stays stuck hiding channels.
@@ -594,130 +340,27 @@ struct SidebarView: View {
         collapseChannelList && canCollapseChannelList
     }
 
-    /// Every channel currently shown in any split pane.
-    private var openChannelIDs: Set<String> {
-        Set(store.layoutStructure.flatMap { $0 }.compactMap(\.channelID))
-    }
-
     /// Drag-to-reorder, unavailable while rows are hidden.
     private var channelMoveAction: ((IndexSet, Int) -> Void)? {
         guard !isChannelListCollapsed else { return nil }
         return { source, destination in
-            store.moveChannels(fromOffsets: source, toOffset: destination)
+            viewModel.moveChannels(fromOffsets: source, toOffset: destination)
         }
     }
 
-    /// All channels, or — when collapsed — only the opened ones (one if a
-    /// single chat is open, all of them once the view is split), in the
-    /// list's usual order.
     private var displayedChannels: [TwitchChannel] {
-        guard isChannelListCollapsed else { return store.channels }
-        let open = openChannelIDs
-        return store.channels.filter { open.contains($0.id) }
+        viewModel.displayedChannels(isCollapsed: isChannelListCollapsed)
     }
 
     // MARK: Collapse / expand animation
 
-    /// Expands or collapses the channel list with the whole list sliding as
-    /// one block from behind (or back behind) the "Channels" header.
-    ///
-    /// It can't be done with the native rows: each is its own table cell and
-    /// animates its own insertion, removal and move, so rows cross each other
-    /// and nothing clips them at a shared edge. Instead, for the duration of
-    /// the animation the channels are drawn as one container row (see
-    /// `animatedChannelBlock`), whose single `progress` value moves every
-    /// hidden block together. The visibility rules are untouched: that
-    /// container shows exactly the rows `displayedChannels` would, at both
-    /// ends of the animation, so swapping it in and out is seamless.
     private func toggleChannelList() {
-        guard !isChannelListStarting else { return }
-        guard !reduceMotion else {
+        viewModel.toggleChannelList(
+            reduceMotion: reduceMotion,
+            animation: Self.channelListAnimation
+        ) {
             collapseChannelList.toggle()
-            return
         }
-        channelListToggleGeneration += 1
-        let generation = channelListToggleGeneration
-
-        func animate() {
-            withAnimation(Self.channelListAnimation, completionCriteria: .logicallyComplete) {
-                collapseChannelList.toggle()
-            } completion: {
-                finishChannelListAnimation(generation)
-            }
-            // Safety net: when nothing is left to animate (every channel is
-            // open, so there is no hidden block) the completion may never
-            // come, and the list must not stay in its container form.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                finishChannelListAnimation(generation)
-            }
-        }
-
-        if isChannelListAnimating {
-            // Clicked again mid-animation: already in container form, so just
-            // retarget. The block's progress turns around from wherever it is.
-            animate()
-        } else {
-            // 1. Swap in the container at the *current* state, without
-            //    animating: it looks identical to the native rows it replaces.
-            var instant = Transaction()
-            instant.disablesAnimations = true
-            withTransaction(instant) {
-                isChannelListAnimating = true
-                isChannelListStarting = true
-            }
-            // 2. On the next turn, flip the state with animation. The
-            //    container's `progress` follows it, and the native rows
-            //    return afterwards.
-            DispatchQueue.main.async {
-                isChannelListStarting = false
-                animate()
-            }
-        }
-    }
-
-    /// Leaves container form — but only if `generation` is still the latest
-    /// toggle; a superseded one does nothing.
-    private func finishChannelListAnimation(_ generation: Int) {
-        guard generation == channelListToggleGeneration, isChannelListAnimating else { return }
-        var instant = Transaction()
-        instant.disablesAnimations = true
-        withTransaction(instant) { isChannelListAnimating = false }
-    }
-
-    /// The channels, in order, as runs: each open channel stands alone (it
-    /// stays put whatever the state), and every stretch of channels between
-    /// them is one hidden block that is shown or hidden as a unit.
-    private enum ChannelSegment: Identifiable {
-        case open(TwitchChannel)
-        case hidden(firstID: String, channels: [TwitchChannel])
-
-        var id: String {
-            switch self {
-            case .open(let channel): return channel.id
-            case .hidden(let firstID, _): return "hidden-" + firstID
-            }
-        }
-    }
-
-    private var channelSegments: [ChannelSegment] {
-        let open = openChannelIDs
-        var segments: [ChannelSegment] = []
-        var pending: [TwitchChannel] = []
-        for channel in store.channels {
-            if open.contains(channel.id) {
-                if let first = pending.first {
-                    segments.append(.hidden(firstID: first.id, channels: pending))
-                    pending = []
-                }
-                segments.append(.open(channel))
-            } else {
-                pending.append(channel)
-            }
-        }
-        if let first = pending.first {
-            segments.append(.hidden(firstID: first.id, channels: pending))
-        }
-        return segments
     }
 
     /// All channels as one container. Open channels are ordinary rows; each
@@ -729,7 +372,7 @@ struct SidebarView: View {
     private var animatedChannelBlock: some View {
         let progress: CGFloat = isChannelListCollapsed ? 0 : 1
         return VStack(spacing: 0) {
-            ForEach(channelSegments) { segment in
+            ForEach(viewModel.channelSegments()) { segment in
                 switch segment {
                 case .open(let channel):
                     // Open rows keep reporting their frame: the selection pill
@@ -885,7 +528,7 @@ struct SidebarView: View {
         .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture {
-            store.showInActivePane(ChannelStore.mentionsChannelID)
+            viewModel.show(ChannelStore.mentionsChannelID)
         }
         .scrollEdgeBlur()
     }
@@ -912,7 +555,7 @@ struct SidebarView: View {
         .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture {
-            store.showInActivePane(ChannelStore.whispersChannelID)
+            viewModel.show(ChannelStore.whispersChannelID)
         }
         .scrollEdgeBlur()
     }
@@ -930,24 +573,7 @@ struct SidebarView: View {
         DragTailCatcher(geometry: geometry)
     }
 
-    /// The channel shown in the pane the user last interacted with. On
-    /// startup, when no pane has been focused yet, use the first pane.
-    private var openChannelID: String? {
-        let id: String?
-        if let activePaneID = store.activePaneID,
-           let activePane = store.layoutStructure.lazy.flatMap({ $0 }).first(where: { $0.id == activePaneID }) {
-            id = activePane.channelID
-        } else {
-            id = store.layoutStructure.first?.first?.channelID
-        }
-        // Any single whisper conversation highlights the Whispers row —
-        // or its own row when it is listed among search results.
-        if let id, ChannelStore.isWhisperConversationID(id) {
-            if isSearching, whisperSearchResults.contains(where: { $0.id == id }) { return id }
-            return ChannelStore.whispersChannelID
-        }
-        return id
-    }
+    private var openChannelID: String? { viewModel.openChannelID }
 
     /// A compact native-style selection pill drawn behind the List rows.
     /// Its inset keeps the highlight shorter vertically and farther from
@@ -970,14 +596,14 @@ struct SidebarView: View {
     }
 
     @ViewBuilder
-    private func unreadBadges(in container: GeometryProxy) -> some View {
+    private func unreadBadges(in container: GeometryProxy, search: SidebarSearchResults) -> some View {
         let origin = container.frame(in: .global).origin
         // While the channel list animates, its rows draw their own badges.
         // Every row keeps a slot (an empty, badge-sized view) for its badge, so
         // a badge appearing or disappearing is an insertion into / removal from
         // a slot that stays put — which is what lets it pop in and out.
         let badgeChannels = isSearching
-            ? channelSearchResults + whisperSearchResults
+            ? search.channels + search.whispers
             : isChannelListAnimating ? [store.mentionsChannel] : store.channels + [store.mentionsChannel]
         ForEach(badgeChannels) { channel in
             if let frame = geometry.rowFrames[channel.id] {
@@ -988,16 +614,6 @@ struct SidebarView: View {
         if let frame = geometry.rowFrames[ChannelStore.whispersChannelID] {
             unreadBadge(count: store.whispers.totalUnread, in: frame, origin: origin, viewportHeight: container.size.height)
         }
-    }
-
-    /// The largest count a sidebar badge spells out; above it the badge
-    /// reads "+9999".
-    private static let unreadBadgeLimit = 9_999
-
-    /// The count capped one past the limit, so every count above it maps to
-    /// the same value (and the same "+9999" text).
-    private static func badgeDisplayCount(_ count: Int) -> Int {
-        min(count, unreadBadgeLimit + 1)
     }
 
     /// How far a badge reaches past the row's content edge, towards the
@@ -1011,8 +627,8 @@ struct SidebarView: View {
 
     /// The system accent colour, like the Mentions bell and the Whispers icon.
     private func unreadBadgeLabel(count: Int) -> some View {
-        let shown = Self.badgeDisplayCount(count)
-        return Text(shown > Self.unreadBadgeLimit ? "+\(Self.unreadBadgeLimit)" : "\(shown)")
+        let shown = SidebarUnreadBadge.displayCount(count)
+        return Text(SidebarUnreadBadge.text(forDisplayCount: shown))
             .font(.caption2.bold())
             .contentTransition(.numericText(value: Double(shown)))
             .padding(.horizontal, 6)
@@ -1039,7 +655,7 @@ struct SidebarView: View {
         // while scrolling or while the list animates does not.
         // Keyed on the shown value: past the limit the text no longer
         // changes, so new messages there start no animation.
-        .animation(Self.unreadBadgeAnimation, value: Self.badgeDisplayCount(count))
+        .animation(Self.unreadBadgeAnimation, value: SidebarUnreadBadge.displayCount(count))
         .frame(width: frame.width + Self.unreadBadgeOutset, height: 18, alignment: .trailing)
         .scrollEdgeBlur(amount: amount, spec: Self.edgeBlur)
         .offset(x: frame.minX - origin.x, y: frame.midY - origin.y - 9)
@@ -1085,7 +701,7 @@ struct SidebarView: View {
         // list's own row-drag recognizer keeps working for reordering.
         .contentShape(Rectangle())
         .onTapGesture {
-            store.showInActivePane(channel.id)
+            viewModel.show(channel.id)
         }
         if appliesEdgeBlur {
             row.scrollEdgeBlur()
@@ -1096,45 +712,17 @@ struct SidebarView: View {
 
     // MARK: Search and compose
 
-    private var trimmedSearchQuery: String {
-        searchQuery
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "#@"))
-    }
+    private var trimmedSearchQuery: String { viewModel.trimmedSearchQuery }
 
-    private var isSearching: Bool { !trimmedSearchQuery.isEmpty }
-
-    /// Joined channels whose shown name, display name or login matches, in
-    /// the list's usual order. Ignores the collapsed state: a search covers
-    /// every channel.
-    private var channelSearchResults: [TwitchChannel] {
-        let query = trimmedSearchQuery
-        guard !query.isEmpty else { return [] }
-        return store.channels.filter {
-            $0.title.localizedCaseInsensitiveContains(query)
-                || $0.displayName.localizedCaseInsensitiveContains(query)
-                || $0.id.localizedCaseInsensitiveContains(query)
-        }
-    }
-
-    /// Whisper conversations whose person matches, newest activity first
-    /// (the Whispers list's order).
-    private var whisperSearchResults: [TwitchChannel] {
-        let query = trimmedSearchQuery
-        guard !query.isEmpty else { return [] }
-        return store.whispers.conversations.filter {
-            $0.displayName.localizedCaseInsensitiveContains(query)
-                || (ChannelStore.whisperPeerLogin(fromConversationID: $0.id) ?? "").localizedCaseInsensitiveContains(query)
-        }
-    }
+    private var isSearching: Bool { viewModel.isSearching }
 
     /// The list while searching: matching channels, then matching whisper
     /// conversations, each under its own plain header. Reordering is off
     /// here, since only some rows are shown.
     @ViewBuilder
-    private var searchResults: some View {
-        let channels = channelSearchResults
-        let whispers = whisperSearchResults
+    private func searchResults(_ search: SidebarSearchResults) -> some View {
+        let channels = search.channels
+        let whispers = search.whispers
         if !channels.isEmpty {
             Section {
                 ForEach(channels) { channel in
@@ -1188,10 +776,10 @@ struct SidebarView: View {
         .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture {
-            store.showInActivePane(conversation.id)
+            viewModel.show(conversation.id)
         }
         .task(id: peer) {
-            store.loadUserProfileIfNeeded(login: peer)
+            viewModel.loadProfileIfNeeded(login: peer)
         }
         .scrollEdgeBlur()
     }
@@ -1199,25 +787,22 @@ struct SidebarView: View {
     @ViewBuilder
     private func channelContextMenu(_ channel: TwitchChannel) -> some View {
         Button("Rename Channel…") {
-            renameChannelID = channel.id
-            renameText = channel.title
-            isRenamePresented = true
+            viewModel.beginRename(channel)
         }
         Button("Add to Split") {
-            store.addChannelToSplit(channel.id)
+            viewModel.addToSplit(channel.id)
         }
-        .disabled(store.layoutStructure.contains { row in
-            row.contains { $0.channelID == channel.id }
-        })
+        .disabled(viewModel.isInSplit(channel.id))
         Divider()
         Button("Leave Channel", role: .destructive) {
-            store.removeChannel(channel.id)
+            viewModel.leave(channel.id)
         }
     }
 
     /// The profile button on the left and the compose button on the right.
     private var bottomBar: some View {
-        HStack {
+        @Bindable var viewModel = viewModel
+        return HStack {
             profileButton
             Spacer(minLength: 0)
             composeButton
@@ -1226,14 +811,14 @@ struct SidebarView: View {
         .padding(8)
         .channelEntryAlert(
             isPresented: $isChannelEntryPresented,
-            channelName: $channelNameEntry,
+            channelName: $viewModel.channelNameEntry,
             confirmTitle: "Add",
-            onConfirm: addChannelFromEntry
+            onConfirm: viewModel.addChannelFromEntry
         )
         // The alert can also be opened by the Add Channel hotkey, which
         // doesn't go through the compose menu's own reset of the text field.
         .onChange(of: isChannelEntryPresented) { _, isPresented in
-            if isPresented { channelNameEntry = "" }
+            if isPresented { viewModel.channelNameEntry = "" }
         }
     }
 
@@ -1242,23 +827,24 @@ struct SidebarView: View {
     /// Glass capsule with a loupe and "Search", and a system-accent outline
     /// while it is being edited.
     private var searchField: some View {
-        HStack(spacing: 6) {
+        @Bindable var viewModel = viewModel
+        return HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 14, weight: .regular))
                 .foregroundStyle(.secondary)
 
-            TextField("Search", text: $searchQuery)
+            TextField("Search", text: $viewModel.searchQuery)
                 .textFieldStyle(.plain)
                 .font(.system(size: 14))
                 .focused($isSearchFocused)
                 .onKeyPress(.escape) {
-                    guard !searchQuery.isEmpty else { return .ignored }
-                    searchQuery = ""
+                    guard !viewModel.searchQuery.isEmpty else { return .ignored }
+                    viewModel.searchQuery = ""
                     return .handled
                 }
 
-            if !searchQuery.isEmpty {
-                Button { searchQuery = "" } label: {
+            if !viewModel.searchQuery.isEmpty {
+                Button { viewModel.searchQuery = "" } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
                         .contentShape(Circle())
@@ -1311,7 +897,7 @@ struct SidebarView: View {
     private var composeButton: some View {
         Menu {
             Button("Add Channel…", systemImage: "number") {
-                channelNameEntry = ""
+                viewModel.channelNameEntry = ""
                 isChannelEntryPresented = true
             }
             Button("New Whisper…", systemImage: ChannelStore.whispersIconName) {
@@ -1331,16 +917,6 @@ struct SidebarView: View {
         .help("Add Channel or New Whisper")
         .accessibilityLabel("Add Channel or New Whisper")
         .newWhisperPrompt(store: store, isPresented: $isNewWhisperPresented, error: $newWhisperError)
-    }
-
-    private func addChannelFromEntry() {
-        let normalized = normalizedChannelName(channelNameEntry)
-        guard !normalized.isEmpty else { return }
-        Task { @MainActor in
-            if await store.addChannelIfValid(normalized) {
-                channelNameEntry = ""
-            }
-        }
     }
 }
 

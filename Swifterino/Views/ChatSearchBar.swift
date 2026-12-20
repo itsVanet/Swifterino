@@ -28,27 +28,18 @@ struct ChatSearchBar: View {
     /// message card morphing into the search bar), so it paints none itself.
     var drawsOwnGlass = true
 
-    @State private var query = ""
+    /// The query, its matches and the current one (see `ChatSearchViewModel`).
+    @State private var viewModel = ChatSearchViewModel()
     /// Bumped on each arrow click to replay that arrow's bounce.
     @State private var olderTick = 0
     @State private var newerTick = 0
-    /// Message IDs containing the query, newest first.
-    @State private var matchIDs: [String] = []
-    @State private var currentID: String?
     @FocusState private var isFocused: Bool
 
-    private var trimmedQuery: String {
-        query.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var position: Int? {
-        currentID.flatMap { matchIDs.firstIndex(of: $0) }
-    }
-
     var body: some View {
-        let currentPosition = position
-        let canGoOlder = currentPosition.map { $0 + 1 < matchIDs.count } ?? false
-        let canGoNewer = currentPosition.map { $0 > 0 } ?? false
+        let currentPosition = viewModel.position
+        let canGoOlder = viewModel.canGoOlder
+        let canGoNewer = viewModel.canGoNewer
+        let trimmedQuery = viewModel.trimmedQuery
 
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
@@ -75,8 +66,8 @@ struct ChatSearchBar: View {
                     return .handled
                 }
 
-            if !query.isEmpty {
-                Button { setQuery("") } label: {
+            if !viewModel.query.isEmpty {
+                Button { viewModel.setQuery("", channel: channel) } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
                         .contentShape(Circle())
@@ -86,7 +77,7 @@ struct ChatSearchBar: View {
             }
 
             if let currentPosition {
-                Text("\(currentPosition + 1) of \(matchIDs.count)")
+                Text("\(currentPosition + 1) of \(viewModel.matchCount)")
                     .font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
                     .fixedSize()
@@ -133,15 +124,14 @@ struct ChatSearchBar: View {
         // New messages can add matches (or trim the current one); keep the
         // current match where it is and only update the list and counter.
         .onChange(of: channel.messageRevision) {
-            guard !trimmedQuery.isEmpty else { return }
-            refreshMatches(selecting: .keepCurrent)
+            viewModel.messagesDidChange(channel: channel)
         }
         // While typing, scroll to the newest match once the user pauses, not
         // on every keystroke. Arrow/Return navigation jumps immediately.
-        .task(id: query) {
-            guard !trimmedQuery.isEmpty else { return }
+        .task(id: viewModel.query) {
+            guard !viewModel.trimmedQuery.isEmpty else { return }
             try? await Task.sleep(for: .milliseconds(180))
-            guard !Task.isCancelled, let currentID else { return }
+            guard !Task.isCancelled, let currentID = viewModel.currentID else { return }
             onJump(currentID)
         }
     }
@@ -170,52 +160,15 @@ struct ChatSearchBar: View {
         .accessibilityLabel(label)
     }
 
-    // MARK: Matching
-
     /// Updates the query and its matches in the same transaction, so the
     /// counter never shows "No results" for a frame while typing.
     private var queryBinding: Binding<String> {
-        Binding(get: { query }, set: { setQuery($0) })
+        Binding(get: { viewModel.query }, set: { viewModel.setQuery($0, channel: channel) })
     }
 
-    private func setQuery(_ newValue: String) {
-        query = newValue
-        refreshMatches(selecting: .newest)
-    }
-
-    private enum Selection { case newest, keepCurrent }
-
-    private func refreshMatches(selecting selection: Selection) {
-        let needle = trimmedQuery
-        guard !needle.isEmpty else {
-            matchIDs = []
-            currentID = nil
-            return
-        }
-        let ids = channel.messages.reversed().compactMap { Self.message($0, contains: needle) ? $0.id : nil }
-        matchIDs = ids
-        if selection == .keepCurrent, let currentID, ids.contains(currentID) { return }
-        currentID = ids.first
-    }
-
-    /// Case- and diacritic-insensitive, over the text and the sender's name.
-    private static func message(_ message: TwitchMessage, contains needle: String) -> Bool {
-        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-        return message.text.range(of: needle, options: options) != nil
-            || message.displayName.range(of: needle, options: options) != nil
-            || message.username.range(of: needle, options: options) != nil
-    }
-
-    // MARK: Navigation
-
-    /// Moves to the next older (`older == true`) or newer match. At either
-    /// end it re-centers the current match instead, which is also what
-    /// Return does for a single match after the user has scrolled away.
+    /// Moves to the next older or newer match and scrolls to it.
     private func step(older: Bool) {
-        guard let position else { return }
-        let target = older ? position + 1 : position - 1
-        let id = matchIDs.indices.contains(target) ? matchIDs[target] : matchIDs[position]
-        currentID = id
+        guard let id = viewModel.step(older: older) else { return }
         onJump(id)
     }
 }

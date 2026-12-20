@@ -7,6 +7,22 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C1A0E0000000000000010011 /* SidebarLayoutModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E0000000000000000011 /* SidebarLayoutModel.swift */; };
+		C1A0E000000000000001000F /* KeyboardSettingsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E000000000000000000F /* KeyboardSettingsViewModel.swift */; };
+		C1A0E000000000000001000D /* ChatSearchViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E000000000000000000D /* ChatSearchViewModel.swift */; };
+		C1A0E000000000000001000E /* UserCardContentModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E000000000000000000E /* UserCardContentModel.swift */; };
+		C1A0E000000000000001000C /* ChannelRenamePrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E000000000000000000C /* ChannelRenamePrompt.swift */; };
+		C1A0E000000000000001000B /* WhisperListViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E000000000000000000B /* WhisperListViewModel.swift */; };
+		C1A0E000000000000001000A /* EmotePickerViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E000000000000000000A /* EmotePickerViewModel.swift */; };
+		C1A0E0000000000000010008 /* SidebarViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E0000000000000000008 /* SidebarViewModel.swift */; };
+		C1A0E0000000000000010009 /* SidebarDragAutoscroll.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E0000000000000000009 /* SidebarDragAutoscroll.swift */; };
+		C1A0E0000000000000010005 /* ChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E0000000000000000005 /* ChatViewModel.swift */; };
+		C1A0E0000000000000010006 /* UserCardModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E0000000000000000006 /* UserCardModel.swift */; };
+		C1A0E0000000000000010007 /* ChatContextMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E0000000000000000007 /* ChatContextMenu.swift */; };
+		C1A0E0000000000000010004 /* SplitPaneViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E0000000000000000004 /* SplitPaneViewModel.swift */; };
+		C1A0E0000000000000010001 /* ChatInputViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E0000000000000000001 /* ChatInputViewModel.swift */; };
+		C1A0E0000000000000010002 /* ChatCompletionSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E0000000000000000002 /* ChatCompletionSource.swift */; };
+		C1A0E0000000000000010003 /* EmojiCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0E0000000000000000003 /* EmojiCatalog.swift */; };
 		4F5ECF50710E967237F1270F /* TitlebarInset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F5ECFB4ED80F99DF7AF36F5 /* TitlebarInset.swift */; };
 		4F5ECFAA304CC92600344A30 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4F5ECFA5304CC92600344A30 /* Assets.xcassets */; };
 		4F5ECFAB304CC92600344A30 /* Info-additions.plist in Resources */ = {isa = PBXBuildFile; fileRef = 4F5ECFA6304CC92600344A30 /* Info-additions.plist */; };
@@ -81,6 +97,22 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		C1A0E0000000000000000011 /* SidebarLayoutModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarLayoutModel.swift; sourceTree = "<group>"; };
+		C1A0E000000000000000000F /* KeyboardSettingsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSettingsViewModel.swift; sourceTree = "<group>"; };
+		C1A0E000000000000000000D /* ChatSearchViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSearchViewModel.swift; sourceTree = "<group>"; };
+		C1A0E000000000000000000E /* UserCardContentModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserCardContentModel.swift; sourceTree = "<group>"; };
+		C1A0E000000000000000000C /* ChannelRenamePrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelRenamePrompt.swift; sourceTree = "<group>"; };
+		C1A0E000000000000000000B /* WhisperListViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhisperListViewModel.swift; sourceTree = "<group>"; };
+		C1A0E000000000000000000A /* EmotePickerViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmotePickerViewModel.swift; sourceTree = "<group>"; };
+		C1A0E0000000000000000008 /* SidebarViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarViewModel.swift; sourceTree = "<group>"; };
+		C1A0E0000000000000000009 /* SidebarDragAutoscroll.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarDragAutoscroll.swift; sourceTree = "<group>"; };
+		C1A0E0000000000000000005 /* ChatViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatViewModel.swift; sourceTree = "<group>"; };
+		C1A0E0000000000000000006 /* UserCardModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserCardModel.swift; sourceTree = "<group>"; };
+		C1A0E0000000000000000007 /* ChatContextMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatContextMenu.swift; sourceTree = "<group>"; };
+		C1A0E0000000000000000004 /* SplitPaneViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitPaneViewModel.swift; sourceTree = "<group>"; };
+		C1A0E0000000000000000001 /* ChatInputViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatInputViewModel.swift; sourceTree = "<group>"; };
+		C1A0E0000000000000000002 /* ChatCompletionSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatCompletionSource.swift; sourceTree = "<group>"; };
+		C1A0E0000000000000000003 /* EmojiCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiCatalog.swift; sourceTree = "<group>"; };
 		000000000000000000000120 /* Swifterino.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Swifterino.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		4F5ECF88304CC92600344A30 /* AppConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfig.swift; sourceTree = "<group>"; };
 		4F5ECF8A304CC92600344A30 /* EmoteInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmoteInfo.swift; sourceTree = "<group>"; };
@@ -233,8 +265,28 @@
 				A11E00000000000000000021 /* TwitchEventSubClient.swift */,
 				4F5ECFD0304CC92600344A30 /* AnimatedImageDecoder.swift */,
 				CA7A10CA7A10CA7A10000001 /* ChatOverlayWindowController.swift */,
+				C1A0E0000000000000000002 /* ChatCompletionSource.swift */,
+				C1A0E0000000000000000003 /* EmojiCatalog.swift */,
 			);
 			path = Services;
+			sourceTree = "<group>";
+		};
+		C1A0E0000000000000000010 /* ViewModels */ = {
+			isa = PBXGroup;
+			children = (
+				C1A0E0000000000000000001 /* ChatInputViewModel.swift */,
+				C1A0E0000000000000000004 /* SplitPaneViewModel.swift */,
+				C1A0E0000000000000000008 /* SidebarViewModel.swift */,
+				C1A0E000000000000000000A /* EmotePickerViewModel.swift */,
+				C1A0E000000000000000000B /* WhisperListViewModel.swift */,
+				C1A0E000000000000000000D /* ChatSearchViewModel.swift */,
+				C1A0E000000000000000000E /* UserCardContentModel.swift */,
+				C1A0E000000000000000000F /* KeyboardSettingsViewModel.swift */,
+				C1A0E0000000000000000011 /* SidebarLayoutModel.swift */,
+				C1A0E0000000000000000005 /* ChatViewModel.swift */,
+				C1A0E0000000000000000006 /* UserCardModel.swift */,
+			);
+			path = ViewModels;
 			sourceTree = "<group>";
 		};
 		4F5ECFA4304CC92600344A30 /* Views */ = {
@@ -245,6 +297,9 @@
 				B22E00000000000000000004 /* AppCommands.swift */,
 				B22E0000000000000009A001 /* AboutView.swift */,
 				4F5ECF99304CC92600344A30 /* ChatInputView.swift */,
+				C1A0E0000000000000000007 /* ChatContextMenu.swift */,
+				C1A0E0000000000000000009 /* SidebarDragAutoscroll.swift */,
+				C1A0E000000000000000000C /* ChannelRenamePrompt.swift */,
 				4F5ECFB4ED80F99DF7AF3700 /* ChannelEntryAlert.swift */,
 				4F5ECFB4ED80F99DF7AF4A00 /* PaneDragAndDrop.swift */,
 				7A1D0E5C2B3F4A6D8E9F1B00 /* NewWindowDragHint.swift */,
@@ -282,6 +337,7 @@
 				4F5ECF89304CC92600344A30 /* Config */,
 				4F5ECF8E304CC92600344A30 /* Models */,
 				4F5ECF98304CC92600344A30 /* Services */,
+				C1A0E0000000000000000010 /* ViewModels */,
 				4F5ECFA4304CC92600344A30 /* Views */,
 				4F5ECFA5304CC92600344A30 /* Assets.xcassets */,
 				4F5ECFA6304CC92600344A30 /* Info-additions.plist */,
@@ -359,6 +415,22 @@
 		000000000000000120000000 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			files = (
+				C1A0E0000000000000010001 /* ChatInputViewModel.swift in Sources */,
+				C1A0E0000000000000010004 /* SplitPaneViewModel.swift in Sources */,
+				C1A0E000000000000001000A /* EmotePickerViewModel.swift in Sources */,
+				C1A0E000000000000001000B /* WhisperListViewModel.swift in Sources */,
+				C1A0E000000000000001000C /* ChannelRenamePrompt.swift in Sources */,
+				C1A0E000000000000001000D /* ChatSearchViewModel.swift in Sources */,
+				C1A0E000000000000001000E /* UserCardContentModel.swift in Sources */,
+				C1A0E000000000000001000F /* KeyboardSettingsViewModel.swift in Sources */,
+				C1A0E0000000000000010011 /* SidebarLayoutModel.swift in Sources */,
+				C1A0E0000000000000010008 /* SidebarViewModel.swift in Sources */,
+				C1A0E0000000000000010009 /* SidebarDragAutoscroll.swift in Sources */,
+				C1A0E0000000000000010005 /* ChatViewModel.swift in Sources */,
+				C1A0E0000000000000010006 /* UserCardModel.swift in Sources */,
+				C1A0E0000000000000010007 /* ChatContextMenu.swift in Sources */,
+				C1A0E0000000000000010002 /* ChatCompletionSource.swift in Sources */,
+				C1A0E0000000000000010003 /* EmojiCatalog.swift in Sources */,
 				B22E00000000000000010005 /* SettingsView.swift in Sources */,
 				B22E00000000000000010004 /* AppCommands.swift in Sources */,
 				B22E0000000000000009A002 /* AboutView.swift in Sources */,
@@ -605,7 +677,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.BzzVanet.Swifterino;
 				PRODUCT_NAME = Swifterino;
 				REGISTER_APP_GROUPS = YES;
@@ -668,7 +740,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.BzzVanet.Swifterino;
 				PRODUCT_NAME = Swifterino;
 				REGISTER_APP_GROUPS = YES;

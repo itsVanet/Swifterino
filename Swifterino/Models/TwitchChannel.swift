@@ -91,6 +91,11 @@ final class TwitchChannel: Identifiable {
     var fixedBufferLimit: Int?
     var bufferLimit: Int { fixedBufferLimit ?? Self.maxBufferedMessages }
 
+    /// Whether a message with this ID is still in the buffer (not trimmed away).
+    func containsMessage(id: String) -> Bool {
+        messageIDs.contains(id)
+    }
+
     /// Drops the oldest messages beyond the current limit (used when the
     /// scrollback setting is lowered).
     func trimToLimit() {

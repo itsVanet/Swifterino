@@ -25,8 +25,25 @@ struct WhisperListView: View {
     var topContentInset: CGFloat
     var bottomContentInset: CGFloat
 
+    /// Which conversations the search keeps, and opening one.
+    @State private var viewModel: WhisperListViewModel
     @State private var isNewWhisperPresented = false
     @State private var newWhisperError: String?
+
+    init(
+        store: ChannelStore,
+        paneID: SplitPane.ID,
+        search: WhisperSearchModel,
+        topContentInset: CGFloat,
+        bottomContentInset: CGFloat
+    ) {
+        self.store = store
+        self.paneID = paneID
+        self.search = search
+        self.topContentInset = topContentInset
+        self.bottomContentInset = bottomContentInset
+        _viewModel = State(initialValue: WhisperListViewModel(store: store, paneID: paneID))
+    }
 
     private static let avatarSize: CGFloat = 44
     /// Horizontal padding of a row; the separators start after the avatar.
@@ -49,14 +66,12 @@ struct WhisperListView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 let query = search.trimmedQuery
-                let rows = query.isEmpty
-                    ? store.whispers.conversations.map { WhisperListEntry(conversation: $0, match: nil) }
-                    : searchResults(for: query)
+                let rows = viewModel.rows(query: query)
                 let lastID = rows.last?.id
                 ForEach(rows) { row in
                     let conversation = row.conversation
                     WhisperListRow(conversation: conversation, store: store, match: row.match, query: query) {
-                        open(row)
+                        viewModel.open(row)
                     }
                     // iMessage-style separator under every row but the
                     // last, starting where the text starts. Part of the row,
@@ -102,35 +117,6 @@ struct WhisperListView: View {
         .overlay(alignment: .bottom) {
             newWhisperButton
                 .padding(.bottom, bottomContentInset)
-        }
-    }
-
-    /// Conversations whose person (display name or login) or any message
-    /// matches `query`, in the list's usual order. Each carries its newest
-    /// matching message, if any, which the row previews and opening jumps to.
-    private func searchResults(for query: String) -> [WhisperListEntry] {
-        store.whispers.conversations.compactMap { conversation in
-            let match = conversation.messages.last { message in
-                !message.isSystemMessage && message.text.range(of: query, options: Self.matchOptions) != nil
-            }
-            let peer = ChannelStore.whisperPeerLogin(fromConversationID: conversation.id) ?? conversation.id
-            let nameMatches = conversation.displayName.range(of: query, options: Self.matchOptions) != nil
-                || peer.range(of: query, options: Self.matchOptions) != nil
-            guard match != nil || nameMatches else { return nil }
-            return WhisperListEntry(conversation: conversation, match: match)
-        }
-    }
-
-    fileprivate static let matchOptions: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-
-    /// A message match opens the conversation scrolled to that message (it
-    /// flashes); otherwise the conversation opens at its latest messages.
-    private func open(_ row: WhisperListEntry) {
-        if let match = row.match {
-            store.showWhisperMessage(conversationID: row.conversation.id, messageID: match.id, inPane: paneID)
-        } else {
-            store.setChannel(forPane: paneID, channelID: row.conversation.id)
-            store.activePaneID = paneID
         }
     }
 
@@ -207,15 +193,8 @@ private struct NewWhisperPrompt: ViewModifier {
 }
 
 /// One person in the list: their avatar on the left, name, and the last
-/// message below it ("You: " when it was sent from this account).
-/// One row of the list: a conversation and, while searching, its newest
-/// message matching the search.
-private struct WhisperListEntry: Identifiable {
-    let conversation: TwitchChannel
-    let match: TwitchMessage?
-    var id: String { conversation.id }
-}
-
+/// message below it ("You: " when it was sent from this account). While
+/// searching, the preview is the matching message instead of the last one.
 private struct WhisperListRow: View {
     var conversation: TwitchChannel
     var store: ChannelStore
@@ -240,14 +219,14 @@ private struct WhisperListRow: View {
         // Keep the match on the visible single line: a long message is
         // shown from shortly before it, like Messages does.
         if match != nil, !query.isEmpty,
-           let range = text.range(of: query, options: WhisperListView.matchOptions),
+           let range = text.range(of: query, options: WhisperListViewModel.matchOptions),
            text.distance(from: text.startIndex, to: range.lowerBound) > Self.snippetLead {
             let start = text.index(range.lowerBound, offsetBy: -Self.snippetLead)
             text = "…" + String(text[start...])
         }
         var preview = AttributedString((isMine ? "You: " : "") + text)
         if match != nil, !query.isEmpty,
-           let range = preview.range(of: query, options: WhisperListView.matchOptions) {
+           let range = preview.range(of: query, options: WhisperListViewModel.matchOptions) {
             preview[range].foregroundColor = .primary
             preview[range].inlinePresentationIntent = .stronglyEmphasized
         }

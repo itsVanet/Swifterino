@@ -164,8 +164,10 @@ nonisolated enum AnimatedImageDecoder {
         if let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
            let width = properties[kCGImagePropertyPixelWidth] as? Int,
            let height = properties[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0 {
-            // Wide emotes: the limit applies to the longest side.
-            longestSide = Int((Double(pixelHeight) * Double(max(width, height)) / Double(height)).rounded(.up))
+            // Wide emotes: the limit applies to the longest side, which is
+            // capped like the emote's slot (see `EmoteLayout`).
+            let scaled = Int((Double(pixelHeight) * Double(max(width, height)) / Double(height)).rounded(.up))
+            longestSide = width > height ? min(scaled, maxPixelWidth(forPixelHeight: pixelHeight)) : scaled
         }
         let thumbnailOptions = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -178,24 +180,36 @@ nonisolated enum AnimatedImageDecoder {
         return CGImageSourceCreateImageAtIndex(source, index, nil)
     }
 
-    /// Redraws into an eagerly-decoded sRGB bitmap exactly `pixelHeight`
-    /// pixels tall (aspect kept). Always draws, even when the size already
+    private static func maxPixelWidth(forPixelHeight pixelHeight: Int) -> Int {
+        max(1, Int((Double(pixelHeight) * Double(EmoteLayout.maxAspectRatio)).rounded(.up)))
+    }
+
+    /// Redraws into an eagerly-decoded sRGB bitmap `pixelHeight` pixels tall
+    /// (aspect kept; thinner than that when it would exceed the width cap). Always draws, even when the size already
     /// matches, so every emote ends up in the same known pixel layout and
     /// colour space whatever ImageIO produced. Thread-safe (no AppKit drawing).
     private static func normalized(_ image: CGImage, pixelHeight: Int) -> CGImage? {
         guard image.width > 0, image.height > 0, pixelHeight > 0 else { return nil }
-        let width = max(1, Int((Double(image.width) * Double(pixelHeight) / Double(image.height)).rounded()))
+        var width = max(1, Int((Double(image.width) * Double(pixelHeight) / Double(image.height)).rounded()))
+        var height = pixelHeight
+        let widthLimit = maxPixelWidth(forPixelHeight: pixelHeight)
+        if width > widthLimit {
+            // Too wide for its slot: scale down to the width limit (aspect
+            // kept) rather than up to full height.
+            width = widthLimit
+            height = max(1, Int((Double(image.height) * Double(widthLimit) / Double(image.width)).rounded()))
+        }
         guard let context = CGContext(
             data: nil,
             width: width,
-            height: pixelHeight,
+            height: height,
             bitsPerComponent: 8,
             bytesPerRow: 0,
             space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         ) else { return nil }
         context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: pixelHeight))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return context.makeImage()
     }
 }

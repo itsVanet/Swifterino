@@ -9,34 +9,18 @@ struct SplitPaneView: View {
     let canClose: Bool
     let sidebarControlCenterX: CGFloat
     let splitControlCenterX: CGFloat
-    @State private var avatarOverlapsTitlebarControl = false
+    @State private var viewModel: SplitPaneViewModel
     /// Drives the header shake (`ShakeEffect`) when a channel that is already
     /// open here is dragged out of the sidebar.
     @State private var headerShakes: CGFloat = 0
-    /// The pointer is over the channel name bubble (`channelMenuBubble`).
-    @State private var isBubbleHovered = false
     @State private var latestMessagesTick = 0
-    @State private var closeButtonOverlapsTitlebarControl = false
-    @State private var isChannelEntryPresented = false
-    @State private var channelName = ""
+    // The three below are bound into `ChatView`. They stay `@State`: SwiftUI
+    // can compare a projected `@State` binding, so a pane re-evaluation does
+    // not re-run the message list, which a binding built from a view
+    // model's key path would not allow.
     @State private var isFollowingLatestMessages = true
     @State private var hasUnreadMessagesBelow = false
     @State private var scrollToLatestRequestID = UUID()
-    /// In-chat search (⌘F / the titlebar search button). The query and its
-    /// matches live inside `ChatSearchBar`; this pane only knows whether the
-    /// bar is open and forwards its "scroll to this message" requests.
-    @State private var isSearchPresented = false
-    @State private var searchFocusRequestID = UUID()
-    @State private var searchJumpRequest: ChatJumpRequest?
-    /// Measured height of the pinned-message / search accessory under the
-    /// header, while a pin is on show. The top blur reaches down past it.
-    @State private var topAccessoryHeight: CGFloat = 0
-    /// The Whispers list's search text. An object, not `@State` text, so that
-    /// typing re-evaluates only the search bar and the list, not this pane.
-    @State private var whisperSearch = WhisperSearchModel()
-    @State private var inputBarHeight: CGFloat = SplitPaneView.inputHeight
-    /// Height of the @-mention list floating above the composer (0 = closed).
-    @State private var inputPopupHeight: CGFloat = 0
     /// Drives the channel-picker popover opened by tapping the header
     /// bubble. See `channelMenuBubble` for why this replaced a native
     /// `Menu`.
@@ -51,7 +35,29 @@ struct SplitPaneView: View {
     /// header bubble — the same `UserCardView` a chatter's name opens, shown
     /// for the channel's owner.
     @State private var isChannelUserCardPresented = false
+    /// Whether this pane's top edge is the window's top edge, i.e. its top
+    /// strip is the titlebar band (see `emptyPanePlaceholder`).
+    @State private var isAtWindowTop = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(
+        store: ChannelStore,
+        paneID: SplitPane.ID,
+        channelID: String?,
+        emoteManager: EmoteManager,
+        canClose: Bool,
+        sidebarControlCenterX: CGFloat,
+        splitControlCenterX: CGFloat
+    ) {
+        self.store = store
+        self.paneID = paneID
+        self.channelID = channelID
+        self.emoteManager = emoteManager
+        self.canClose = canClose
+        self.sidebarControlCenterX = sidebarControlCenterX
+        self.splitControlCenterX = splitControlCenterX
+        _viewModel = State(initialValue: SplitPaneViewModel(store: store, paneID: paneID, emoteManager: emoteManager))
+    }
 
     /// Roughly the header bubble's own height (title font + its vertical
     /// padding) plus the header row's outer padding. `ChatView` insets its
@@ -82,24 +88,20 @@ struct SplitPaneView: View {
     // are blurred progressively instead (see `ScrollEdgeBlur`), using the
     // header height and the input bar height as its two edge zones.
 
-    /// The Mentions feed: read-only, so no input bar, and no channel-specific
-    /// header actions or avatar.
-    private var isMentionsPane: Bool { channelID == ChannelStore.mentionsChannelID }
-    /// The list of whisper conversations: read-only like Mentions (no input
-    /// bar); a single conversation is a normal chat with an input bar.
-    private var isWhispersListPane: Bool { channelID == ChannelStore.whispersChannelID }
-    private var whisperPeerLogin: String? {
-        channelID.flatMap(ChannelStore.whisperPeerLogin(fromConversationID:))
+    private var kind: SplitPaneKind { SplitPaneKind(channelID: channelID) }
+    private var isMentionsPane: Bool { kind == .mentions }
+    private var isWhispersListPane: Bool { kind == .whispersList }
+    private var whisperPeerLogin: String? { kind.whisperPeerLogin }
+    private var isWhisperChatPane: Bool { kind.isWhisperChat }
+    private var isRegularChannelPane: Bool { kind == .channel }
+    static let mentionsBottomInset: CGFloat = 12
+
+    /// The pane's header and blur measurements (see `SplitPaneHeaderLayout`).
+    private var layout: SplitPaneHeaderLayout {
+        SplitPaneHeaderLayout(kind: kind, requiresTitlebarClearance: requiresTitlebarClearance)
     }
-    private var isWhisperChatPane: Bool { whisperPeerLogin != nil }
-    /// A real channel chat: the only kind with channel-specific header actions.
-    private var isRegularChannelPane: Bool {
-        channelID != nil && !isMentionsPane && !isWhispersListPane && !isWhisperChatPane
-    }
-    private static let mentionsBottomInset: CGFloat = 12
-    private var bottomInset: CGFloat {
-        (isMentionsPane || isWhispersListPane) ? Self.mentionsBottomInset : inputBarHeight
-    }
+
+    private var bottomInset: CGFloat { layout.bottomInset(inputBarHeight: viewModel.inputBarHeight) }
 
     private var latestMessagesAnimation: Animation {
         reduceMotion ? .easeOut(duration: 0.12) : .smooth(duration: 0.22)
@@ -114,46 +116,15 @@ struct SplitPaneView: View {
         return channelID.map { "#\($0)" } ?? "Choose channel"
     }
 
-    /// Mentions and the whisper list have no avatar above the header bubble;
-    /// every real channel and every single whisper conversation does.
-    private var hasHeaderAvatar: Bool {
-        channelID != nil && !isMentionsPane && !isWhispersListPane
-    }
-
-    /// Whether something `width` wide centred at `centerX` (window-content
-    /// space) would touch the sidebar toggle or the trailing search/split
-    /// pill, keeping `margin` points clear of them.
-    private static func overlapsTitlebarControl(
-        centerX: CGFloat,
-        width: CGFloat,
-        margin: CGFloat,
-        sidebarControlCenterX: CGFloat,
-        splitControlCenterX: CGFloat
-    ) -> Bool {
-        let sidebarReach = (width + ContentView.toolbarButtonSize) / 2 + margin
-        let trailingReach = (width + ContentView.trailingControlsWidth) / 2 + margin
-        return abs(centerX - sidebarControlCenterX) < sidebarReach
-            || abs(centerX - splitControlCenterX) < trailingReach
-    }
+    private var hasHeaderAvatar: Bool { kind.hasHeaderAvatar }
 
     private var requiresTitlebarClearance: Bool {
-        avatarOverlapsTitlebarControl || (canClose && closeButtonOverlapsTitlebarControl)
+        viewModel.avatarOverlapsTitlebarControl || (canClose && viewModel.closeButtonOverlapsTitlebarControl)
     }
 
-    /// The chat's top inset leaves out the titlebar clearance. That
-    /// clearance only lowers the header bubble past the titlebar buttons;
-    /// adding it to the scroll view's inset shifted the whole message list
-    /// down with the bubble (a top inset change moves top-anchored content).
-    /// Messages scroll under the header and its blur either way.
-    private var chatTopContentInset: CGFloat {
-        reservedHeaderHeight - (requiresTitlebarClearance ? Self.titlebarClearance : 0)
-    }
+    private var chatTopContentInset: CGFloat { layout.chatTopContentInset }
 
-    private var reservedHeaderHeight: CGFloat {
-        Self.headerHeight
-            + (requiresTitlebarClearance ? Self.titlebarClearance : 0)
-            + (hasHeaderAvatar ? Self.avatarSize - Self.avatarOverlap : 0)
-    }
+    private var reservedHeaderHeight: CGFloat { layout.reservedHeaderHeight }
 
     /// Edge blur applies to chats only (channel, Mentions, whisper
     /// conversation); the whisper list keeps its own row-based blur.
@@ -162,22 +133,13 @@ struct SplitPaneView: View {
         return store.channel(id: channelID) != nil
     }
 
-    /// Everything that floats at the top: the header (which grows by the
-    /// avatar and the titlebar clearance) and, while open, the search bar with
-    /// the same vertical padding it is laid out with.
     private var topBlurHeight: CGFloat {
-        var height = reservedHeaderHeight
-        if hasVisiblePin {
-            // The accessory's size depends on the pin (one line, or the whole
-            // message), so it is measured rather than computed.
-            // The same reach with the card or the search capsule on show: the
-            // blur must not change when ⌘F turns one into the other.
-            height += topAccessoryTopPadding + topAccessoryHeight + Self.pinBlurReach
-        } else if isSearchPresented, supportsSearch {
-            height += ContentView.toolbarButtonSize + (requiresTitlebarClearance ? 6 : -6)
-                + ChatEdgeBlur.searchReach
-        }
-        return height
+        layout.topBlurHeight(
+            hasVisiblePin: hasVisiblePin,
+            topAccessoryHeight: viewModel.topAccessoryHeight,
+            isSearchPresented: viewModel.isSearchPresented,
+            supportsSearch: supportsSearch
+        )
     }
 
     /// The pin of this pane's channel, unless the user hid it. Only real
@@ -189,12 +151,13 @@ struct SplitPaneView: View {
 
     private var hasVisiblePin: Bool { visiblePin != nil }
 
-    /// Gap between the header bubble and the accessory below it: the same
-    /// ~10 pt whether or not the header is lifted (see `header`'s -12 offset).
-    private var topAccessoryTopPadding: CGFloat { requiresTitlebarClearance ? 6 : -6 }
+    private var topAccessoryTopPadding: CGFloat { layout.accessoryTopPadding }
 
-    /// How far the top blur continues below a resting pin card.
-    private static let pinBlurReach: CGFloat = 10
+    private var supportsSearch: Bool { viewModel.supportsSearch(channelID: channelID) }
+
+    private var whisperSearchBarReach: CGFloat {
+        layout.whisperSearchBarReach(isSearchPresented: viewModel.isSearchPresented)
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -209,11 +172,11 @@ struct SplitPaneView: View {
                     WhisperListView(
                         store: store,
                         paneID: paneID,
-                        search: whisperSearch,
+                        search: viewModel.whisperSearch,
                         topContentInset: reservedHeaderHeight + whisperSearchBarReach,
                         bottomContentInset: bottomInset
                     )
-                        .animation(latestMessagesAnimation, value: isSearchPresented)
+                        .animation(latestMessagesAnimation, value: viewModel.isSearchPresented)
                         .id(channelID)
                         .transition(.asymmetric(
                             insertion: .opacity.combined(with: .move(edge: .trailing)),
@@ -227,7 +190,7 @@ struct SplitPaneView: View {
                         paneID: paneID,
                         topContentInset: chatTopContentInset,
                         bottomContentInset: bottomInset,
-                        jumpRequest: searchJumpRequest,
+                        jumpRequest: viewModel.searchJumpRequest,
                         // The projected `@State` binding, not a `Binding(get:set:)` built
                         // per evaluation: SwiftUI can compare this one, so a re-evaluation
                         // of the pane (every frame of a window/sidebar resize, every pane
@@ -258,18 +221,18 @@ struct SplitPaneView: View {
             if showsChatEdgeBlur {
                 ChatEdgeBlur(
                     topHeight: topBlurHeight,
-                    bottomHeight: bottomInset + inputPopupHeight,
-                    isSearching: isSearchPresented && supportsSearch && !hasVisiblePin
+                    bottomHeight: bottomInset + viewModel.inputPopupHeight,
+                    isSearching: viewModel.isSearchPresented && supportsSearch && !hasVisiblePin
                 )
                     .animation(
                         reduceMotion ? .easeOut(duration: 0.12) : .smooth(duration: 0.22),
-                        value: bottomInset + inputPopupHeight
+                        value: bottomInset + viewModel.inputPopupHeight
                     )
             }
 
             VStack(spacing: 0) {
                 header
-                if (isSearchPresented || hasVisiblePin), supportsSearch, let channelID, let channel = store.channel(id: channelID) {
+                if (viewModel.isSearchPresented || hasVisiblePin), supportsSearch, let channelID, let channel = store.channel(id: channelID) {
                     // The pinned message, the search bar, or the pin card
                     // reshaped into the search bar (see `ChatTopAccessory`).
                     ChatTopAccessory(
@@ -277,18 +240,18 @@ struct SplitPaneView: View {
                         store: store,
                         emoteManager: emoteManager,
                         showsPin: isRegularChannelPane,
-                        isSearching: isSearchPresented,
-                        focusRequestID: searchFocusRequestID,
-                        onJump: { searchJumpRequest = ChatJumpRequest(messageID: $0) },
+                        isSearching: viewModel.isSearchPresented,
+                        focusRequestID: viewModel.searchFocusRequestID,
+                        onJump: { viewModel.jump(toMessageID: $0) },
                         onClose: closeSearch
                     )
                     // Measured before the padding below, which `topBlurHeight`
                     // adds itself. Followed with the pane's own animation so
                     // the blur above the list grows and shrinks with the card.
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                        withAnimation(latestMessagesAnimation) { topAccessoryHeight = height }
+                        withAnimation(latestMessagesAnimation) { viewModel.topAccessoryHeight = height }
                     }
-                    .onDisappear { topAccessoryHeight = 0 }
+                    .onDisappear { viewModel.topAccessoryHeight = 0 }
                     .id(channelID)
                     .padding(.horizontal, 8)
                     .padding(.top, topAccessoryTopPadding)
@@ -299,16 +262,16 @@ struct SplitPaneView: View {
                                 .combined(with: .opacity)
                                 .combined(with: .scale(scale: 0.96, anchor: .top))
                     )
-                } else if isSearchPresented, isWhispersListPane {
+                } else if viewModel.isSearchPresented, isWhispersListPane {
                     // Searches every whisper conversation (names and message
                     // text); laid out exactly like the chat's find bar.
                     WhisperSearchBar(
-                        search: whisperSearch,
-                        focusRequestID: searchFocusRequestID,
+                        search: viewModel.whisperSearch,
+                        focusRequestID: viewModel.searchFocusRequestID,
                         onClose: closeSearch
                     )
                     .padding(.horizontal, 8)
-                    .padding(.top, requiresTitlebarClearance ? 6 : -6)
+                    .padding(.top, topAccessoryTopPadding)
                     .transition(
                         reduceMotion
                             ? .opacity
@@ -340,13 +303,13 @@ struct SplitPaneView: View {
                             Color.clear.frame(height: Self.mentionsBottomInset)
                         } else if let channelID {
                             ChatInputView(channelID: channelID, store: store, emoteManager: emoteManager)
-                                .onPreferenceChange(ChatInputHeightKey.self) { inputBarHeight = $0 }
-                                .onPreferenceChange(ChatInputPopupHeightKey.self) { inputPopupHeight = $0 }
+                                .onPreferenceChange(ChatInputHeightKey.self) { viewModel.inputBarHeight = $0 }
+                                .onPreferenceChange(ChatInputPopupHeightKey.self) { viewModel.inputPopupHeight = $0 }
                         } else {
                             // Reserves the same height as the real input bar so
                             // an empty split doesn't jump when a channel is
                             // picked for it.
-                            Color.clear.frame(height: inputBarHeight)
+                            Color.clear.frame(height: viewModel.inputBarHeight)
                         }
                     }
                 }
@@ -355,7 +318,7 @@ struct SplitPaneView: View {
             }
         }
         .onGeometryChange(for: Bool.self) { geometry in
-            Self.overlapsTitlebarControl(
+            SplitPaneHeaderLayout.overlapsTitlebarControl(
                 centerX: geometry.frame(in: .named("Swifterino.WindowContent")).midX,
                 width: Self.avatarSize,
                 margin: 4,
@@ -363,7 +326,7 @@ struct SplitPaneView: View {
                 splitControlCenterX: splitControlCenterX
             )
         } action: { overlapsButton in
-            avatarOverlapsTitlebarControl = overlapsButton
+            viewModel.avatarOverlapsTitlebarControl = overlapsButton
         }
         .animation(
             reduceMotion ? .easeOut(duration: 0.12) : .smooth(duration: 0.30),
@@ -371,32 +334,16 @@ struct SplitPaneView: View {
         )
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(ChannelStore.windowContentSpace)) } action: { frame in
             store.paneFrames[paneID] = frame
+            let atTop = frame.minY <= 1
+            if atTop != isAtWindowTop { isAtWindowTop = atTop }
         }
         .onDisappear { store.paneFrames[paneID] = nil }
-        .overlay {
-            // Where the dragged chat would land.
-            if store.dragTargetPaneID == paneID {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.accentColor, lineWidth: 3)
-                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .padding(4)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-            }
-        }
-        .animation(.easeOut(duration: 0.12), value: store.dragTargetPaneID == paneID)
-        .overlay {
-            // A channel dragged out of the sidebar and held over this pane:
-            // left / centre / right drop zones, the one under the pointer lit.
-            if let target = store.sidebarDropTarget, target.paneID == paneID, target.zone != .endOfRow {
-                SidebarDropZonesOverlay(activeZone: target.zone)
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-            }
-        }
-        .animation(.easeOut(duration: 0.12), value: store.sidebarDropTarget)
+        // Drag highlights live in a view of their own: they read the store's
+        // drag targets, which change while a drag is under way, and reading
+        // them here re-evaluated every pane (its chat list included).
+        .overlay { PaneDropOverlays(store: store, paneID: paneID) }
         .environment(\.isChatPaneActive, store.isPaneActive(paneID))
-        .simultaneousGesture(TapGesture().onEnded { store.activatePane(paneID) })
+        .simultaneousGesture(TapGesture().onEnded { viewModel.activate() })
         .onChange(of: store.shakeRequest) { _, request in
             guard let request, request.channelID == channelID else { return }
             withAnimation(.linear(duration: 0.5)) { headerShakes += 1 }
@@ -410,50 +357,15 @@ struct SplitPaneView: View {
             }
         }
         // Search belongs to one chat: switching the pane's channel ends it.
-        .onChange(of: channelID) {
-            isSearchPresented = false
-            searchJumpRequest = nil
-            whisperSearch.query = ""
-        }
+        .onChange(of: channelID) { viewModel.channelDidChange() }
     }
 
-    /// Chats with a message list: a channel, Mentions or a whisper
-    /// conversation. Not the whisper list or an empty pane.
-    private var supportsSearch: Bool {
-        guard let channelID, !isWhispersListPane else { return false }
-        return store.channel(id: channelID) != nil
-    }
-
-    /// The Find in Chat hotkey and the loupe button: opens the search bar, or
-    /// closes it when it is already open.
     private func toggleSearch() {
-        if isSearchPresented {
-            closeSearch()
-        } else {
-            openSearch()
-        }
+        viewModel.toggleSearch(channelID: channelID, animation: latestMessagesAnimation)
     }
 
-    /// How much further down the Whispers list starts while its search bar
-    /// is open, so the first row sits below the bar instead of under it.
-    private var whisperSearchBarReach: CGFloat {
-        guard isSearchPresented, isWhispersListPane else { return 0 }
-        return ContentView.toolbarButtonSize + (requiresTitlebarClearance ? 6 : -6) + 8
-    }
-
-    private func openSearch() {
-        guard supportsSearch || isWhispersListPane else { return }
-        searchFocusRequestID = UUID()
-        withAnimation(latestMessagesAnimation) { isSearchPresented = true }
-    }
-
-    /// Closes the bar and hands the keyboard back to the message input.
     private func closeSearch() {
-        withAnimation(latestMessagesAnimation) { isSearchPresented = false }
-        searchJumpRequest = nil
-        whisperSearch.query = ""
-        guard let channelID, !isMentionsPane, !isWhispersListPane else { return }
-        store.paneCommandRequest = PaneCommandRequest(paneID: paneID, channelID: channelID, command: .focusInput)
+        viewModel.closeSearch(channelID: channelID, animation: latestMessagesAnimation)
     }
 
     private func scrollToLatestMessages() {
@@ -529,7 +441,7 @@ struct SplitPaneView: View {
                     // derived from the bubble's trailing edge plus that offset.
                     .onGeometryChange(for: Bool.self) { geometry in
                         let bubbleMaxX = geometry.frame(in: .named("Swifterino.WindowContent")).maxX
-                        return Self.overlapsTitlebarControl(
+                        return SplitPaneHeaderLayout.overlapsTitlebarControl(
                             centerX: bubbleMaxX - Self.closeButtonSize / 2 + Self.closeButtonOffset,
                             width: Self.closeButtonSize,
                             margin: 8,
@@ -537,7 +449,7 @@ struct SplitPaneView: View {
                             splitControlCenterX: splitControlCenterX
                         )
                     } action: { overlapsButton in
-                        closeButtonOverlapsTitlebarControl = overlapsButton
+                        viewModel.closeButtonOverlapsTitlebarControl = overlapsButton
                     }
                     .overlay(alignment: .leading) {
                         if isWhisperChatPane {
@@ -572,7 +484,7 @@ struct SplitPaneView: View {
     /// Returns from a whisper conversation to the list of conversations.
     private var whispersBackButton: some View {
         Button {
-            store.setChannel(forPane: paneID, channelID: ChannelStore.whispersChannelID)
+            viewModel.showWhispersList()
         } label: {
             Image(systemName: "chevron.left.circle.fill")
                 .foregroundStyle(.secondary)
@@ -604,7 +516,7 @@ struct SplitPaneView: View {
             // Soft drop shadow so the picture reads as floating above the bubble.
             .shadow(color: .black.opacity(0.28), radius: 5, x: 0, y: 2)
             .onTapGesture {
-                store.loadUserProfileIfNeeded(login: channelID)
+                viewModel.loadProfileIfNeeded(login: channelID)
                 isChannelUserCardPresented = true
             }
             .accessibilityAddTraits(.isButton)
@@ -626,7 +538,7 @@ struct SplitPaneView: View {
         }
         .onChange(of: channelID) { isChannelUserCardPresented = false }
         .task(id: channelID) {
-            store.loadUserProfileIfNeeded(login: channelID)
+            viewModel.loadProfileIfNeeded(login: channelID)
         }
     }
 
@@ -680,9 +592,7 @@ struct SplitPaneView: View {
         .accessibilityAddTraits(.isButton)
         .glassEffect(.regular, in: .capsule)
         // Hover: the bubble grows slightly under the pointer.
-        .scaleEffect(isBubbleHovered ? 1.05 : 1)
-        .onHover { isBubbleHovered = $0 }
-        .animation(.smooth(duration: 0.18), value: isBubbleHovered)
+        .modifier(HoverGrowEffect())
         // The live dot pops in and out, and the capsule glides to its new
         // width when the name changes (a channel swapped into the pane, or a
         // rename) instead of snapping.
@@ -716,8 +626,7 @@ struct SplitPaneView: View {
     private func whisperHeaderContextMenu(peerLogin: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             headerContextMenuButton("Open Channel", systemImage: "arrow.up.forward") {
-                guard let url = URL(string: "https://twitch.tv/\(peerLogin)") else { return }
-                NSWorkspace.shared.open(url)
+                viewModel.openInBrowser(login: peerLogin)
             }
         }
         .padding(6)
@@ -732,17 +641,16 @@ struct SplitPaneView: View {
     private func headerContextMenu(channelID: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             headerContextMenuButton("Open Stream in Browser", systemImage: "arrow.up.forward") {
-                guard let url = URL(string: "https://twitch.tv/\(channelID)") else { return }
-                NSWorkspace.shared.open(url)
+                viewModel.openInBrowser(login: channelID)
             }
             headerContextMenuButton("Reconnect", systemImage: "arrow.clockwise") {
-                store.reconnectChannel(channelID)
+                viewModel.reconnect(channelID: channelID)
             }
             headerContextMenuButton("Reload Emotes", systemImage: "face.smiling") {
-                store.reloadEmotes(forChannel: channelID)
+                viewModel.reloadEmotes(channelID: channelID)
             }
             headerContextMenuButton("Popup Overlay", systemImage: "pip") {
-                ChatOverlayWindowController.shared.toggleOverlay(channelID: channelID, store: store, emoteManager: emoteManager)
+                viewModel.togglePopupOverlay(channelID: channelID)
             }
         }
         .padding(6)
@@ -800,7 +708,7 @@ struct SplitPaneView: View {
     private var channelPickerRows: some View {
         VStack(alignment: .leading, spacing: Self.pickerRowSpacing) {
             Button {
-                store.setChannel(forPane: paneID, channelID: ChannelStore.mentionsChannelID)
+                viewModel.show(channelID: ChannelStore.mentionsChannelID)
                 isChannelPickerPresented = false
             } label: {
                 Label {
@@ -816,7 +724,7 @@ struct SplitPaneView: View {
             .frame(height: Self.pickerRowHeight)
             .contentShape(Rectangle())
             Button {
-                store.setChannel(forPane: paneID, channelID: ChannelStore.whispersChannelID)
+                viewModel.showWhispersList()
                 isChannelPickerPresented = false
             } label: {
                 Label {
@@ -833,7 +741,7 @@ struct SplitPaneView: View {
             .contentShape(Rectangle())
             ForEach(store.channels) { channel in
                 Button {
-                    store.setChannel(forPane: paneID, channelID: channel.id)
+                    viewModel.show(channelID: channel.id)
                     isChannelPickerPresented = false
                 } label: {
                     Text(channel.title)
@@ -854,7 +762,7 @@ struct SplitPaneView: View {
     }
 
     private var closeButton: some View {
-        Button { store.closePane(paneID) } label: {
+        Button { viewModel.closePane() } label: {
             Image(systemName: "xmark.circle.fill")
                 .foregroundStyle(.secondary)
                 .frame(width: Self.closeButtonSize, height: Self.closeButtonSize)
@@ -866,9 +774,9 @@ struct SplitPaneView: View {
     }
 
     private var emptyPanePlaceholder: some View {
-        Button {
-            channelName = ""
-            isChannelEntryPresented = true
+        @Bindable var viewModel = viewModel
+        return Button {
+            viewModel.beginChannelEntry()
         } label: {
             VStack(spacing: 8) {
                 Image(systemName: "rectangle.badge.plus")
@@ -885,21 +793,23 @@ struct SplitPaneView: View {
         // The material over the native window background is what makes an
         // empty pane read brighter in Dark mode and darker in Light mode.
         .background(.regularMaterial)
-        .channelEntryAlert(
-            isPresented: $isChannelEntryPresented,
-            channelName: $channelName,
-            confirmTitle: "Open",
-            onConfirm: openEnteredChannel
-        )
-    }
-
-    private func openEnteredChannel() {
-        let normalized = normalizedChannelName(channelName)
-        guard !normalized.isEmpty else { return }
-        Task { @MainActor in
-            guard await store.addChannelIfValid(normalized) else { return }
-            store.setChannel(forPane: paneID, channelID: normalized)
+        // The button above covers the whole pane, including the titlebar band
+        // at the top of the window, so a press there never reached the window
+        // and the window could not be dragged by it. Over that strip, a drag
+        // area takes the press instead (the header and its buttons sit above
+        // this view and keep their own clicks).
+        .overlay(alignment: .top) {
+            if isAtWindowTop {
+                WindowDragArea()
+                    .frame(height: ContentView.topBarHeight)
+            }
         }
+        .channelEntryAlert(
+            isPresented: $viewModel.isChannelEntryPresented,
+            channelName: $viewModel.channelName,
+            confirmTitle: "Open",
+            onConfirm: viewModel.openEnteredChannel
+        )
     }
 }
 
@@ -959,5 +869,50 @@ private struct ShakeEffect: GeometryEffect {
 
     func effectValue(size: CGSize) -> ProjectionTransform {
         ProjectionTransform(CGAffineTransform(translationX: 8 * sin(shakes * .pi * 2 * 4), y: 0))
+    }
+}
+
+
+/// Highlights for a pane while a chat is dragged over it: where the dragged
+/// chat would land, and the left / centre / right zones of a channel dragged
+/// out of the sidebar. A view of its own so the store's drag targets, which
+/// change during a drag, re-evaluate only this overlay and not the pane.
+private struct PaneDropOverlays: View {
+    var store: ChannelStore
+    let paneID: SplitPane.ID
+
+    var body: some View {
+        ZStack {
+            // Where the dragged chat would land.
+            if store.dragTargetPaneID == paneID {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.accentColor, lineWidth: 3)
+                    .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(4)
+                    .transition(.opacity)
+            }
+            // A channel dragged out of the sidebar and held over this pane:
+            // left / centre / right drop zones, the one under the pointer lit.
+            if let target = store.sidebarDropTarget, target.paneID == paneID, target.zone != .endOfRow {
+                SidebarDropZonesOverlay(activeZone: target.zone)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: store.dragTargetPaneID == paneID)
+        .animation(.easeOut(duration: 0.12), value: store.sidebarDropTarget)
+        .allowsHitTesting(false)
+    }
+}
+
+/// The header bubble grows slightly under the pointer. The hover flag lives
+/// here, so hovering re-evaluates the bubble and not the whole pane.
+private struct HoverGrowEffect: ViewModifier {
+    @State private var isHovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(isHovered ? 1.05 : 1)
+            .onHover { isHovered = $0 }
+            .animation(.smooth(duration: 0.18), value: isHovered)
     }
 }

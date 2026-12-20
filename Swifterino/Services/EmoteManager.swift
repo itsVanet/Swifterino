@@ -18,11 +18,22 @@ import SwiftUI
 ///   Only a definite "not found" (HTTP 404) means "no emotes".
 @Observable
 final class EmoteManager {
+    /// Bumped whenever any emote list below changes. Lets a consumer cache
+    /// something derived from the lists (the input bar's completion index)
+    /// and rebuild it only when they actually moved.
+    private(set) var emoteRevision: UInt64 = 0
+
     private(set) var globalEmotesByName: [String: EmoteInfo] = [:] {
-        didSet { NotificationCenter.default.post(name: .chatRenderInvalidated, object: nil) }
+        didSet {
+            emoteRevision &+= 1
+            NotificationCenter.default.post(name: .chatRenderInvalidated, object: nil)
+        }
     }
     private(set) var channelEmotesByName: [String: [String: EmoteInfo]] = [:] {
-        didSet { NotificationCenter.default.post(name: .chatRenderInvalidated, object: nil) }
+        didSet {
+            emoteRevision &+= 1
+            NotificationCenter.default.post(name: .chatRenderInvalidated, object: nil)
+        }
     }
 
     /// Per-provider results the merged dictionaries above are built from.
@@ -58,10 +69,14 @@ final class EmoteManager {
     }
 
     /// Twitch's official global emotes (Helix), for the picker's Global tab.
-    private(set) var twitchGlobalEmotes: [EmoteInfo] = []
+    private(set) var twitchGlobalEmotes: [EmoteInfo] = [] {
+        didSet { emoteRevision &+= 1 }
+    }
     /// Emotes from the channels the user is subscribed to, grouped by
     /// channel, for the picker's Subs tab.
-    private(set) var subscriptionEmoteGroups: [SubscriptionEmoteGroup] = []
+    private(set) var subscriptionEmoteGroups: [SubscriptionEmoteGroup] = [] {
+        didSet { emoteRevision &+= 1 }
+    }
     private(set) var didLoadSubscriptionEmotes = false
     private var isLoadingTwitchEmotes = false
 
@@ -158,6 +173,14 @@ final class EmoteManager {
     /// True when the provider answered (or this pass was superseded), false
     /// when it needs another try.
     private func loadGlobal(_ source: EmoteSource, generation: Int) async -> Bool {
+        // Nothing yet for this provider: show its last answer from disk (7-day
+        // TTL) at once. It also stays as the fallback when the request below
+        // fails, which is still reported as a failure so it gets retried.
+        if globalByProvider[source] == nil, let cached = await EmoteProviders.cachedGlobal(source),
+           generation == globalGeneration, globalByProvider[source] == nil {
+            globalByProvider[source] = cached
+            rebuildGlobal()
+        }
         let result = await EmoteProviders.global(source)
         guard generation == globalGeneration else { return true }
         guard let emotes = result else { return false }
@@ -245,9 +268,20 @@ final class EmoteManager {
     }
 
     private func loadChannel(_ source: EmoteSource, login: String, userID: String, generation: Int) async -> Bool {
+        // Same cached-first rule as `loadGlobal`.
+        if channelByProvider[login]?[source] == nil,
+           let cached = await EmoteProviders.cachedChannel(source, userID: userID),
+           generation == channelGeneration[login], channelByProvider[login]?[source] == nil {
+            applyChannel(cached, source: source, login: login, userID: userID)
+        }
         let result = await EmoteProviders.channel(source, login: login, userID: userID)
         guard generation == channelGeneration[login] else { return true }
         guard let result else { return false }
+        applyChannel(result, source: source, login: login, userID: userID)
+        return true
+    }
+
+    private func applyChannel(_ result: EmoteProviders.ChannelResult, source: EmoteSource, login: String, userID: String) {
         channelByProvider[login, default: [:]][source] = result.emotes
         rebuildChannel(login)
         if source == .sevenTV {
@@ -256,7 +290,6 @@ final class EmoteManager {
             sevenTVSetIDByLogin[login] = result.sevenTVSetID
             syncLiveSubscriptions()
         }
-        return true
     }
 
     private func scheduleChannelRetry(_ failed: [EmoteSource], login: String, userID: String, generation: Int, attempt: Int) {
@@ -359,11 +392,12 @@ final class EmoteManager {
         return sources
     }
 
-    /// Same precedence as before: on a name clash FFZ wins over BTTV, which
-    /// wins over 7TV.
+    /// Alias collision priority: Twitch (matched by IRC position, so it never
+    /// reaches this table) → 7TV → BTTV → FFZ. Applied lowest first, so the
+    /// provider written last wins a clash.
     private static func merge(_ byProvider: [EmoteSource: [EmoteInfo]]) -> [String: EmoteInfo] {
         var merged: [String: EmoteInfo] = [:]
-        for source in [EmoteSource.sevenTV, .bttv, .ffz] {
+        for source in [EmoteSource.ffz, .bttv, .sevenTV] {
             for emote in byProvider[source] ?? [] { merged[emote.name] = emote }
         }
         return merged

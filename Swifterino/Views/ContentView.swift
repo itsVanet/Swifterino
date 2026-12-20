@@ -6,9 +6,9 @@ struct ContentView: View {
     @State private var store = ChannelStore()
     @Environment(\.openWindow) private var openWindow
 
-    /// One width for both modes: docked and floating.
-    private let minSidebarWidth = CGFloat(AppSettings.sidebarWidthRange.lowerBound)
-    private let maxSidebarWidth = CGFloat(AppSettings.sidebarWidthRange.upperBound)
+    /// The sidebar's width and its floating copy's hover and resize logic
+    /// (see `SidebarLayoutModel`).
+    @State private var sidebar = SidebarLayoutModel()
 
     /// The size every toolbar-style round glass control shares — the sidebar
     /// toggle, the split button, and (in `ChatInputView`) the emote/send
@@ -33,24 +33,10 @@ struct ContentView: View {
     /// The traffic lights are placed by AppKit in the unified-toolbar
     /// titlebar (`useInsetTitlebar`); this strip is sized to centre our row
     /// on the same line.
-    private static let topBarHeight: CGFloat = 54
+    static let topBarHeight: CGFloat = 54
     /// Match the split control's right inset to its top inset.
     static var controlEdgeInset: CGFloat { (topBarHeight - toolbarButtonSize) / 2 }
     private static let trafficLightClearWidth: CGFloat = 101
-
-    /// Starts at Settings ▸ Layout ▸ Default Width (240 unless changed).
-    @State private var sidebarWidth = CGFloat(AppSettings.shared.defaultSidebarWidth)
-    @State private var sidebarWidthAtDragStart = CGFloat(AppSettings.shared.defaultSidebarWidth)
-    /// The docked sidebar's starting width, fixed at launch. The native column
-    /// takes it as its *ideal* width; feeding the live width back in would
-    /// make the column fight the user's own resize.
-    @State private var dockedSidebarIdealWidth = CGFloat(AppSettings.shared.defaultSidebarWidth)
-
-    /// Sets the docked column's width when it was chosen elsewhere (the
-    /// floating sidebar's handle, or Settings).
-    @State private var dockedColumn = SidebarColumnController(
-        width: CGFloat(AppSettings.shared.defaultSidebarWidth)
-    )
 
     /// Whether the sidebar is docked open as a real, fixed column that the
     /// chat panes lay out around. This is the default, persisted state —
@@ -59,29 +45,12 @@ struct ContentView: View {
     /// it switches to the "floating peek" behavior below.
     @AppStorage("swifterino.sidebarPinned") private var isSidebarPinned = true
 
-    /// Only meaningful while `isSidebarPinned` is false: whether the mouse
-    /// is over the slim hot-zone on the window's left edge, or over the
-    /// floating sidebar itself once it's peeked open. Either one reveals the
-    /// floating popover; leaving both hides it again.
-    @State private var isHoveringEdge = false
-    @State private var isHoveringSidebar = false
-    @State private var isResizingSidebar = false
-    /// Bridges the tiny gap while the pointer travels from the reveal strip
-    /// into the floating sidebar. Without it SwiftUI can report "left edge"
-    /// one event before it reports "entered sidebar", making the sidebar
-    /// flash closed under a normally moving cursor.
-    @State private var isHoldingFloatingSidebarOpen = false
-    @State private var floatingSidebarHideToken = UUID()
     @State private var isSidebarChannelAlertPresented = false
     /// The account sheet opened by the sidebar's avatar button. Presented
     /// from here so it doesn't depend on a floating sidebar staying open.
     @State private var isProfilePresented = false
     @State private var isSidebarNewWhisperPresented = false
     @State private var sidebarNewWhisperError: String?
-
-    private var isFloatingSidebarShown: Bool {
-        !isSidebarPinned && (isHoveringEdge || isHoveringSidebar || isResizingSidebar || isHoldingFloatingSidebarOpen || isSidebarChannelAlertPresented || isSidebarNewWhisperPresented || sidebarNewWhisperError != nil)
-    }
 
     /// Drives the native `NavigationSplitView`. Only our own toggle changes
     /// the mode, so whatever the system writes back is ignored.
@@ -98,7 +67,7 @@ struct ContentView: View {
         guard isSidebarPinned else { return Self.trafficLightClearWidth }
         return max(
             Self.trafficLightClearWidth,
-            sidebarWidth - Self.toolbarButtonSize - Self.controlEdgeInset
+            sidebar.sidebarWidth - Self.toolbarButtonSize - Self.controlEdgeInset
         )
     }
 
@@ -125,19 +94,17 @@ struct ContentView: View {
                             .background {
                                 SidebarSelectionShield()
                                 SidebarColumnLimits(
-                                    controller: dockedColumn,
-                                    minWidth: minSidebarWidth,
-                                    maxWidth: maxSidebarWidth,
-                                    onUserResize: { width in
-                                        if abs(width - sidebarWidth) >= 1 { sidebarWidth = width }
-                                    }
+                                    controller: sidebar.dockedColumn,
+                                    minWidth: sidebar.minWidth,
+                                    maxWidth: sidebar.maxWidth,
+                                    onUserResize: { width in sidebar.dockedColumnResized(to: width) }
                                 )
                             }
                             // Our own strip for the traffic lights and the
                             // search field sits at the very top, as before.
                             .ignoresSafeArea(.container, edges: .top)
                             .reportsSidebarFrame(to: store, as: .docked)
-                            .navigationSplitViewColumnWidth(min: minSidebarWidth, ideal: dockedSidebarIdealWidth, max: maxSidebarWidth)
+                            .navigationSplitViewColumnWidth(min: sidebar.minWidth, ideal: sidebar.dockedIdealWidth, max: sidebar.maxWidth)
                             .toolbar(removing: .sidebarToggle)
                     } detail: {
                         SplitLayoutView(
@@ -160,36 +127,21 @@ struct ContentView: View {
                     .toolbar(removing: .sidebarToggle)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                    // Slim hover hot-zone along the left edge that
-                    // peeks the sidebar open without needing a
-                    // click. Only while unpinned: with a docked sidebar
-                    // there's nothing to peek and the zone would just
-                    // steal hover events.
-                    if !isSidebarPinned {
-                        Color.clear
-                            // A deliberately generous edge target:
-                            // it is much easier to reveal a floating
-                            // sidebar by brushing the left edge than
-                            // by finding a thin 32pt strip.
-                            .frame(width: 54)
-                            .frame(maxHeight: .infinity)
-                            .contentShape(Rectangle())
-                            .onHover { hovering in
-                                isHoveringEdge = hovering
-                                updateFloatingSidebarVisibility(for: hovering)
-                            }
-                            .allowsHitTesting(!isHoveringSidebar && !isResizingSidebar)
-
-                        if isFloatingSidebarShown {
-                            floatingSidebar
-                                .onHover { hovering in
-                                    isHoveringSidebar = hovering
-                                    updateFloatingSidebarVisibility(for: hovering)
-                                }
-                                .transition(.move(edge: .leading).combined(with: .opacity))
-                                .zIndex(1)
-                        }
-                    }
+                    // The floating sidebar and the slim hover hot-zone along
+                    // the left edge that peeks it open (only while unpinned).
+                    // A view of its own: hovering and resizing change state
+                    // that only it reads, not this whole window.
+                    FloatingSidebarLayer(
+                        store: store,
+                        authManager: authManager,
+                        sidebar: sidebar,
+                        isSidebarPinned: isSidebarPinned,
+                        isChannelEntryPresented: $isSidebarChannelAlertPresented,
+                        isProfilePresented: $isProfilePresented,
+                        isNewWhisperPresented: $isSidebarNewWhisperPresented,
+                        newWhisperError: $sidebarNewWhisperError
+                    )
+                    .zIndex(1)
 
                     // The one place that decides where the two titlebar
                     // buttons go, regardless of which sidebar state is
@@ -205,7 +157,6 @@ struct ContentView: View {
                 }
                 .coordinateSpace(name: "Swifterino.WindowContent")
                 .animation(.easeInOut(duration: 0.18), value: isSidebarPinned)
-                .animation(.easeInOut(duration: 0.18), value: isFloatingSidebarShown)
                 .task(id: token) {
                     store.configure(withToken: token, login: login)
                 }
@@ -246,23 +197,15 @@ struct ContentView: View {
         }
         // Settings ▸ Layout ▸ Default Width applies immediately.
         .onChange(of: AppSettings.shared.defaultSidebarWidth) { _, newWidth in
-            // Not for the echo of our own save of a dragged width.
-            if abs(CGFloat(newWidth) - sidebarWidth) >= 1 {
-                dockedColumn.request(width: CGFloat(newWidth))
-            }
-            sidebarWidth = CGFloat(newWidth)
-            sidebarWidthAtDragStart = CGFloat(newWidth)
+            sidebar.defaultWidthChanged(to: newWidth)
         }
         // Remembers the width as Settings ▸ Layout ▸ Default Width (what the
         // next launch starts from) once it stops changing: the system gives
         // no "resize ended" callback for its own divider.
-        .task(id: sidebarWidth) {
+        .task(id: sidebar.sidebarWidth) {
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
-            let width = Double(sidebarWidth.rounded())
-            if AppSettings.shared.defaultSidebarWidth != width {
-                AppSettings.shared.defaultSidebarWidth = width
-            }
+            sidebar.persistWidth()
         }
         // "Add Channel" hotkey: raising this flag shows the floating sidebar
         // if needed (see `isFloatingSidebarShown`) and opens its channel alert.
@@ -318,111 +261,6 @@ struct ContentView: View {
     private func addSplitToLastRow() {
         store.addSplitToLastRow()
     }
-
-    /// Holds the floating sidebar open for a fraction of a second after the
-    /// cursor leaves either of its two hover regions. This makes the edge
-    /// reveal area and the sidebar behave like one continuous target rather
-    /// than two controls separated by a flickering seam.
-    private func updateFloatingSidebarVisibility(for isHovering: Bool) {
-        floatingSidebarHideToken = UUID()
-        let token = floatingSidebarHideToken
-        if isHovering {
-            isHoldingFloatingSidebarOpen = true
-            return
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-            guard floatingSidebarHideToken == token,
-                  !isHoveringEdge,
-                  !isHoveringSidebar,
-                  !isResizingSidebar else { return }
-            isHoldingFloatingSidebarOpen = false
-        }
-    }
-
-    /// The sidebar when peeked open via hover while unpinned: a floating
-    /// glass popover with a soft shadow that spans the *full* window
-    /// height, top to bottom, exactly like the docked sidebar does, rather
-    /// than leaving a gap above and below. It's flush against the window's
-    /// left edge — no leading inset and no rounded corners — so it reads as
-    /// a version of the same sidebar sliding in over the chat, not a
-    /// separate floating card with a gap next to the window frame (photo 2,
-    /// red).
-    private var floatingSidebar: some View {
-        SidebarView(store: store, authManager: authManager, isChannelEntryPresented: $isSidebarChannelAlertPresented, isProfilePresented: $isProfilePresented, isNewWhisperPresented: $isSidebarNewWhisperPresented, newWhisperError: $sidebarNewWhisperError)
-            .frame(width: sidebarWidth)
-            .frame(maxHeight: .infinity)
-            .glassEffect(.regular, in: .rect())
-            .background { SidebarSelectionShield() }
-            .overlay(alignment: .trailing) { sidebarResizeHandle }
-            .ignoresSafeArea(.container, edges: [.top, .bottom, .leading])
-            .reportsSidebarFrame(to: store, as: .floating)
-    }
-
-    /// A thin draggable strip on the sidebar's own trailing edge — click and
-    /// drag it left/right to resize, with the resize cursor shown on hover.
-    /// Living directly on the sidebar (rather than as a separate element in
-    /// an `HStack`, like before) means dragging it only ever changes the
-    /// sidebar's own width — it doesn't reflow the chat panes behind it at
-    /// all, which is what made resizing feel jittery previously.
-    private var sidebarResizeHandle: some View {
-        Rectangle()
-            .fill(Color.clear)
-            .frame(width: 8)
-            .contentShape(Rectangle())
-            // Not `NSCursor.push()/pop()`: when this handle was removed while
-            // hovered (docked → floating) the pop never ran and the resize
-            // cursor stayed on the stack.
-            .pointerStyle(.columnResize)
-            .gesture(
-                // Global space on purpose: this handle sits on the sidebar's
-                // trailing edge and moves while the width changes. In the
-                // default local space the translation is measured against
-                // the moving handle, which feeds the change back into the
-                // next sample and makes the edge shake.
-                DragGesture(minimumDistance: 1, coordinateSpace: .global)
-                    .onChanged { value in
-                        if !isResizingSidebar {
-                            // The docked column may have changed the width since.
-                            sidebarWidthAtDragStart = sidebarWidth
-                            isResizingSidebar = true
-                        }
-                        let proposed = sidebarWidthAtDragStart + value.translation.width
-                        let clamped = min(max(proposed, minSidebarWidth), maxSidebarWidth)
-                        // Skip sub-point changes; they only cost layout.
-                        if abs(clamped - sidebarWidth) >= 1 {
-                            var transaction = Transaction()
-                            transaction.animation = nil
-                            withTransaction(transaction) { sidebarWidth = clamped }
-                        }
-                    }
-                    .onEnded { _ in
-                        finishSidebarResize()
-                        // The pointer may be past the sidebar's edge (drag
-                        // beyond a limit): don't hide it instantly.
-                        isHoldingFloatingSidebarOpen = true
-                        updateFloatingSidebarVisibility(for: false)
-                    }
-            )
-            // Safety net: if the handle goes away mid-drag (e.g. the sidebar
-            // is toggled with its hotkey) no `onEnded` will come.
-            .onDisappear {
-                if isResizingSidebar { finishSidebarResize() }
-            }
-    }
-
-    /// Ends a resize drag and remembers the width: it is stored as Settings ▸
-    /// Layout ▸ Default Width, which is what the next launch starts from.
-    private func finishSidebarResize() {
-        sidebarWidthAtDragStart = sidebarWidth
-        isResizingSidebar = false
-        // The hidden native column takes the same width.
-        dockedColumn.request(width: sidebarWidth)
-        let width = Double(sidebarWidth.rounded())
-        if AppSettings.shared.defaultSidebarWidth != width {
-            AppSettings.shared.defaultSidebarWidth = width
-        }
-    }
 }
 
 private extension View {
@@ -455,5 +293,100 @@ private extension View {
                 }
             }
             .animation(.easeOut(duration: 0.12), value: store.isPaneDragOverSidebar)
+    }
+}
+
+
+/// The floating copy of the sidebar, shown over the chat while the sidebar
+/// is unpinned, and the slim hot-zone along the window's left edge that peeks
+/// it open without needing a click. With a docked sidebar there's nothing to
+/// peek and the zone would just steal hover events, so nothing is drawn.
+private struct FloatingSidebarLayer: View {
+    var store: ChannelStore
+    var authManager: TwitchAuthManager
+    var sidebar: SidebarLayoutModel
+    let isSidebarPinned: Bool
+    @Binding var isChannelEntryPresented: Bool
+    @Binding var isProfilePresented: Bool
+    @Binding var isNewWhisperPresented: Bool
+    @Binding var newWhisperError: String?
+
+    /// Also held open while one of the sidebar's own prompts is up, or it
+    /// would take the prompt away with it.
+    private var isShown: Bool {
+        !isSidebarPinned && (sidebar.isRevealed || isChannelEntryPresented || isNewWhisperPresented || newWhisperError != nil)
+    }
+
+    var body: some View {
+        if !isSidebarPinned {
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                    // A deliberately generous edge target: it is much easier
+                    // to reveal a floating sidebar by brushing the left edge
+                    // than by finding a thin 32pt strip.
+                    .frame(width: 54)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .onHover { sidebar.edgeHoverChanged($0) }
+                    .allowsHitTesting(!sidebar.isHoveringSidebar && !sidebar.isResizing)
+
+                if isShown {
+                    floatingSidebar
+                        .onHover { sidebar.sidebarHoverChanged($0) }
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                        .zIndex(1)
+                }
+            }
+            .animation(.easeInOut(duration: 0.18), value: isShown)
+        }
+    }
+
+    /// The sidebar when peeked open via hover while unpinned: a floating
+    /// glass popover with a soft shadow that spans the *full* window
+    /// height, top to bottom, exactly like the docked sidebar does, rather
+    /// than leaving a gap above and below. It's flush against the window's
+    /// left edge — no leading inset and no rounded corners — so it reads as
+    /// a version of the same sidebar sliding in over the chat, not a
+    /// separate floating card with a gap next to the window frame.
+    private var floatingSidebar: some View {
+        SidebarView(
+            store: store,
+            authManager: authManager,
+            isChannelEntryPresented: $isChannelEntryPresented,
+            isProfilePresented: $isProfilePresented,
+            isNewWhisperPresented: $isNewWhisperPresented,
+            newWhisperError: $newWhisperError
+        )
+            .frame(width: sidebar.sidebarWidth)
+            .frame(maxHeight: .infinity)
+            .glassEffect(.regular, in: .rect())
+            .background { SidebarSelectionShield() }
+            .overlay(alignment: .trailing) { resizeHandle }
+            .ignoresSafeArea(.container, edges: [.top, .bottom, .leading])
+            .reportsSidebarFrame(to: store, as: .floating)
+    }
+
+    /// A thin draggable strip on the sidebar's own trailing edge — click and
+    /// drag it left/right to resize, with the resize cursor shown on hover.
+    /// Living directly on the sidebar (rather than as a separate element in
+    /// an `HStack`, like before) means dragging it only ever changes the
+    /// sidebar's own width — it doesn't reflow the chat panes behind it at
+    /// all, which is what made resizing feel jittery previously.
+    private var resizeHandle: some View {
+        Rectangle()
+            .fill(Color.clear)
+            .frame(width: 8)
+            .contentShape(Rectangle())
+            // Not `NSCursor.push()/pop()`: when this handle was removed while
+            // hovered (docked → floating) the pop never ran and the resize
+            // cursor stayed on the stack.
+            .pointerStyle(.columnResize)
+            .gesture(
+                // Global space on purpose (see `SidebarLayoutModel.resizeChanged`).
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { sidebar.resizeChanged(translationWidth: $0.translation.width) }
+                    .onEnded { _ in sidebar.resizeEnded() }
+            )
+            .onDisappear { sidebar.handleDidDisappear() }
     }
 }

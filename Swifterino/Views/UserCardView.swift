@@ -11,17 +11,20 @@ struct UserCardView: View {
     var store: ChannelStore
     var emoteManager: EmoteManager
 
-    private var profile: TwitchUserProfile? { store.userProfile(for: login) }
+    /// The chatter's messages and badges, scanned incrementally (see
+    /// `UserCardContentModel`).
+    @State private var content: UserCardContentModel
 
-    /// This chatter's messages within the one channel the card was opened
-    /// from — `TwitchChannel.messages` is already scoped per-channel, so
-    /// filtering it is all "messages from this chat" needs, no separate
-    /// per-user store required.
-    private var messagesInChannel: [TwitchMessage] {
-        store.channel(id: channelID)?.messages.filter {
-            $0.username.caseInsensitiveCompare(login) == .orderedSame
-        } ?? []
+    init(login: String, displayName: String, channelID: String, store: ChannelStore, emoteManager: EmoteManager) {
+        self.login = login
+        self.displayName = displayName
+        self.channelID = channelID
+        self.store = store
+        self.emoteManager = emoteManager
+        _content = State(initialValue: UserCardContentModel(store: store, login: login, channelID: channelID))
     }
+
+    private var profile: TwitchUserProfile? { store.userProfile(for: login) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -37,43 +40,6 @@ struct UserCardView: View {
     /// it — sized so the row ends about where the avatar does.
     private static let badgeRowHeight: CGFloat = 20
     private static let badgeHeight: CGFloat = 18
-
-    /// Every badge the chatter is known to have. Twitch reports badges per
-    /// message and per channel (and offers no "all badges of a user" call),
-    /// so this gathers them from the chatter's latest message in *every* chat
-    /// the app has joined — this chat's first — and drops repeats by artwork.
-    /// Then FrankerFaceZ, BetterTTV and 7TV, in the order chat rows use.
-    private var badgeItems: [BarItem] {
-        var badges: [ChatBadge] = []
-        var seenArt = Set<URL>()
-        var userID: String? = profile?.id
-
-        // This chat first, then the rest in their sidebar order.
-        let channels = store.channels.sorted { lhs, rhs in
-            (lhs.id == channelID ? 0 : 1) < (rhs.id == channelID ? 0 : 1)
-        }
-        for channel in channels {
-            guard let latest = channel.messages.last(where: {
-                $0.username.caseInsensitiveCompare(login) == .orderedSame
-            }) else { continue }
-            userID = userID ?? latest.twitchUserID
-            for badge in latest.badges {
-                guard let url = store.badgeImageURL(setID: badge.setID, version: badge.version, channel: channel.id),
-                      seenArt.insert(url).inserted else { continue }
-                // Channel-specific art (subscriber, VIP, moderator…) is named
-                // after its channel when it comes from another chat.
-                let isGlobalArt = store.globalBadges[badge.setID]?[badge.version] == url
-                var title = store.badgeTitle(setID: badge.setID, version: badge.version, channel: channel.id)
-                if !isGlobalArt, channel.id != channelID { title += " (\(channel.displayName))" }
-                badges.append(ChatBadge(id: "twitch:\(url.absoluteString)", title: title, imageURL: url, backgroundHex: nil))
-            }
-        }
-        badges += store.thirdPartyBadges(forUserID: userID)
-        if let sevenTV = store.sevenTVBadge(for: login), let url = sevenTV.imageURL {
-            badges.append(ChatBadge(id: "7tv:\(sevenTV.id)", title: sevenTV.tooltip, imageURL: url, backgroundHex: nil, isAnimated: true))
-        }
-        return badges.map { BarItem(badge: $0) }
-    }
 
     /// Avatar and channel-button sizing, shared so the button's own frame
     /// can match the avatar's height — that's what lets it center against
@@ -106,7 +72,7 @@ struct UserCardView: View {
                 // date. Scrolls sideways when there are many; badges blur and
                 // shrink to nothing at the ends instead of being cut off.
                 // Absent if they have none.
-                let badges = badgeItems
+                let badges = content.badgeItems(profile: profile)
                 if !badges.isEmpty {
                     EmoteSuggestionBar(
                         items: badges,
@@ -201,7 +167,7 @@ struct UserCardView: View {
 
     @ViewBuilder
     private var messagesList: some View {
-        let messages = messagesInChannel
+        let messages = content.messagesInChannel()
         let edgeZone = Self.edgeZone
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {

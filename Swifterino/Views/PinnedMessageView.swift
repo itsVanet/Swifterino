@@ -187,8 +187,16 @@ private struct PinnedMessageCard: View {
     /// the same segments a chat row uses (native and 7TV/BTTV/FFZ emotes).
     private var messageFlow: some View {
         let atoms = atoms(from: MessageSegmentBuilder.segments(for: pin.asChatMessage, emoteManager: emoteManager))
+        // Same per-message animation cap as a chat row.
+        var animatedOffsets: Set<Int> = []
+        var emoteCount = 0
+        for (offset, atom) in atoms.enumerated() {
+            guard case .emote = atom else { continue }
+            if emoteCount < EmoteLimits.maxAnimatedPerMessage { animatedOffsets.insert(offset) }
+            emoteCount += 1
+        }
         return FlowLayout(horizontalSpacing: 4, verticalSpacing: 2) {
-            ForEach(Array(atoms.enumerated()), id: \.offset) { _, atom in
+            ForEach(Array(atoms.enumerated()), id: \.offset) { offset, atom in
                 switch atom {
                 case .word(let text):
                     Text(text)
@@ -196,7 +204,7 @@ private struct PinnedMessageCard: View {
                 case .link(let text, let url):
                     LinkText(text: text, url: url, font: chatFont)
                 case .emote(let emote, let overlaysPrevious):
-                    AnimatedEmoteView(emote: emote, isOverlay: overlaysPrevious)
+                    AnimatedEmoteView(emote: emote, isOverlay: overlaysPrevious, allowsAnimation: animatedOffsets.contains(offset))
                         .flowOverlay(overlaysPrevious)
                 }
             }

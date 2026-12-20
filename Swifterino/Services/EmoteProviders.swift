@@ -18,36 +18,71 @@ nonisolated enum EmoteProviders {
         var sevenTVSetID: String? = nil
     }
 
-    static func global(_ source: EmoteSource) async -> [EmoteInfo]? {
+    /// One request and how to read its answer; shared by the network path
+    /// and the disk-cache path so both always parse identically.
+    private nonisolated struct Request<T: Sendable>: Sendable {
+        let url: String
+        let ifNotFound: T?
+        let parse: @Sendable (Data) throws -> T
+    }
+
+    private static func globalRequest(_ source: EmoteSource) -> Request<[EmoteInfo]>? {
         switch source {
-        case .sevenTV:
-            return await fetch("https://7tv.io/v3/emote-sets/global", ifNotFound: nil, parse: parseSevenTVSet)
-        case .bttv:
-            return await fetch("https://api.betterttv.net/3/cached/emotes/global", ifNotFound: nil, parse: parseBTTVGlobal)
-        case .ffz:
-            return await fetch("https://api.frankerfacez.com/v1/set/global", ifNotFound: nil, parse: parseFFZ)
-        case .twitchNative:
-            return []
+        case .sevenTV: return Request(url: "https://7tv.io/v3/emote-sets/global", ifNotFound: nil, parse: parseSevenTVSet)
+        case .bttv: return Request(url: "https://api.betterttv.net/3/cached/emotes/global", ifNotFound: nil, parse: parseBTTVGlobal)
+        case .ffz: return Request(url: "https://api.frankerfacez.com/v1/set/global", ifNotFound: nil, parse: parseFFZ)
+        case .twitchNative: return nil
         }
     }
 
-    static func channel(_ source: EmoteSource, login: String, userID: String) async -> ChannelResult? {
+    private static func channelRequest(_ source: EmoteSource, userID: String) -> Request<ChannelResult>? {
         let none = ChannelResult(emotes: [])
         switch source {
         case .sevenTV:
-            return await fetch("https://7tv.io/v3/users/twitch/\(userID)", ifNotFound: none, parse: parseSevenTVUser)
+            return Request(url: "https://7tv.io/v3/users/twitch/\(userID)", ifNotFound: none, parse: parseSevenTVUser)
         case .bttv:
-            return await fetch("https://api.betterttv.net/3/cached/users/twitch/\(userID)", ifNotFound: none) {
+            return Request(url: "https://api.betterttv.net/3/cached/users/twitch/\(userID)", ifNotFound: none) {
                 ChannelResult(emotes: try parseBTTVChannel($0))
             }
         case .ffz:
             // By numeric ID: stable across login renames.
-            return await fetch("https://api.frankerfacez.com/v1/room/id/\(userID)", ifNotFound: none) {
+            return Request(url: "https://api.frankerfacez.com/v1/room/id/\(userID)", ifNotFound: none) {
                 ChannelResult(emotes: try parseFFZ($0))
             }
         case .twitchNative:
-            return ChannelResult(emotes: [])
+            return nil
         }
+    }
+
+    static func global(_ source: EmoteSource) async -> [EmoteInfo]? {
+        guard let request = globalRequest(source) else { return [] }
+        return await fetch(request.url, ifNotFound: request.ifNotFound, persist: true, parse: request.parse)
+    }
+
+    static func channel(_ source: EmoteSource, login: String, userID: String) async -> ChannelResult? {
+        guard let request = channelRequest(source, userID: userID) else { return ChannelResult(emotes: []) }
+        return await fetch(request.url, ifNotFound: request.ifNotFound, persist: true, parse: request.parse)
+    }
+
+    /// The last successful answer for `global(_:)` still within the disk
+    /// cache's TTL, or `nil`. Never touches the network.
+    static func cachedGlobal(_ source: EmoteSource) async -> [EmoteInfo]? {
+        guard let request = globalRequest(source) else { return nil }
+        return await cached(request.url, parse: request.parse)
+    }
+
+    /// Same as `cachedGlobal(_:)` for `channel(_:login:userID:)`.
+    static func cachedChannel(_ source: EmoteSource, userID: String) async -> ChannelResult? {
+        guard let request = channelRequest(source, userID: userID) else { return nil }
+        return await cached(request.url, parse: request.parse)
+    }
+
+    private static func cached<T: Sendable>(_ urlString: String, parse: @escaping @Sendable (Data) throws -> T) async -> T? {
+        guard let url = URL(string: urlString) else { return nil }
+        return await Task.detached(priority: .utility) { () -> T? in
+            guard let data = EmoteDiskCache.shared.freshData(for: url, maxAge: EmoteLimits.diskTTL) else { return nil }
+            return try? parse(data)
+        }.value
     }
 
     // MARK: Transport
@@ -65,9 +100,13 @@ nonisolated enum EmoteProviders {
 
     /// `ifNotFound`: what an HTTP 404 means for this request ("this channel
     /// has no emotes here"); `nil` makes a 404 a failure like any other.
+    ///
+    /// `persist`: keep the raw answer in `EmoteDiskCache` once it parses, for
+    /// `cached(_:parse:)`. Only emote lists use it.
     private static func fetch<T: Sendable>(
         _ urlString: String,
         ifNotFound: T?,
+        persist: Bool = false,
         parse: @escaping @Sendable (Data) throws -> T
     ) async -> T? {
         guard let url = URL(string: urlString) else { return nil }
@@ -77,7 +116,12 @@ nonisolated enum EmoteProviders {
                 guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
                 if http.statusCode == 404, let ifNotFound { return ifNotFound }
                 guard (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
-                return try await Task.detached(priority: .utility) { try parse(data) }.value
+                return try await Task.detached(priority: .utility) {
+                    let value = try parse(data)
+                    // Only answers that really parse are worth keeping.
+                    if persist { EmoteDiskCache.shared.store(data, for: url) }
+                    return value
+                }.value
             } catch {
                 if Task.isCancelled { return nil }
                 if attempt < 2 {
@@ -223,13 +267,27 @@ nonisolated enum EmoteProviders {
         let files = (host?.files ?? []).compactMap { $0.value }
         let available = Set(files.map(\.name))
         let preferred = ["2x.webp", "3x.webp", "1x.webp", "4x.webp"]
-        let file = available.isEmpty ? "2x.webp" : (preferred.first(where: { available.contains($0) }) ?? "2x.webp")
-        guard let url = URL(string: base.hasSuffix("/") ? base + file : base + "/" + file) else { return nil }
+        let webpFile = available.isEmpty ? "2x.webp" : (preferred.first(where: { available.contains($0) }) ?? "2x.webp")
 
         // What 7TV reports about the file we picked.
-        let entry = files.first { $0.name == file }
-        let frames = wholeNumber(entry?.frameCount).map { max(1, $0) }
+        var file = webpFile
+        var entry = files.first { $0.name == webpFile }
+        var frames = wholeNumber(entry?.frameCount).map { max(1, $0) }
             ?? (emote.data?.animated == false ? 1 : nil)
+
+        // The same size as AVIF when this Mac reads it (smaller download and
+        // disk file than WebP): static emotes always, animated ones only
+        // while animated AVIF has not failed here. A failing AVIF load falls
+        // back to the WebP file (`EmoteImageLoader.load`).
+        let avifName = webpFile.replacingOccurrences(of: ".webp", with: ".avif")
+        if AVIFSupport.decodes, available.contains(avifName),
+           (frames ?? 2) <= 1 || AVIFSupport.animatedWorks,
+           let avifEntry = files.first(where: { $0.name == avifName }) {
+            file = avifName
+            entry = avifEntry
+            frames = wholeNumber(avifEntry.frameCount).map { max(1, $0) } ?? frames
+        }
+        guard let url = URL(string: base.hasSuffix("/") ? base + file : base + "/" + file) else { return nil }
         // Either flag counts: the set's own (bit 0) or the
         // uploader's recommendation on the emote (bit 8).
         let zeroWidth = ((emote.flags ?? 0) & 1) != 0 || ((emote.data?.flags ?? 0) & (Int64(1) << 8)) != 0

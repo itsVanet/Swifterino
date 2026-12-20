@@ -26,9 +26,8 @@ struct SettingsView: View {
 
 private struct KeyboardSettingsView: View {
     @ObservedObject private var hotkeys = HotkeyStore.shared
-    /// The row currently waiting for a key press, if any.
-    @State private var recording: HotkeyAction?
-    @State private var message: String?
+    /// Recording state and the key monitor (see `KeyboardSettingsViewModel`).
+    @State private var viewModel = KeyboardSettingsViewModel()
     @State private var isConfirmingReset = false
 
     var body: some View {
@@ -37,7 +36,7 @@ private struct KeyboardSettingsView: View {
                 ForEach(HotkeyAction.Category.allCases) { category in
                     Section(category.rawValue) {
                         ForEach(HotkeyAction.allCases.filter { $0.category == category }) { action in
-                            ShortcutRow(action: action, recording: $recording, message: $message)
+                            ShortcutRow(action: action, viewModel: viewModel)
                         }
                     }
                 }
@@ -45,7 +44,7 @@ private struct KeyboardSettingsView: View {
             .formStyle(.grouped)
 
             HStack {
-                Text(message ?? "Click a shortcut, then press the new keys. Esc cancels.")
+                Text(viewModel.message ?? KeyboardSettingsViewModel.hint)
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
@@ -63,31 +62,28 @@ private struct KeyboardSettingsView: View {
             titleVisibility: .visible
         ) {
             Button("Restore Defaults", role: .destructive) {
-                recording = nil
-                hotkeys.resetAll()
-                message = "All shortcuts restored to their defaults."
+                viewModel.resetAll()
             }
             Button("Cancel", role: .cancel) {}
         }
+        .onDisappear { viewModel.stopRecording() }
     }
 }
 
 private struct ShortcutRow: View {
     let action: HotkeyAction
-    @Binding var recording: HotkeyAction?
-    @Binding var message: String?
+    var viewModel: KeyboardSettingsViewModel
 
     @ObservedObject private var hotkeys = HotkeyStore.shared
-    @State private var monitor = KeyDownMonitor()
 
-    private var isRecording: Bool { recording == action }
+    private var isRecording: Bool { viewModel.isRecording(action) }
 
     var body: some View {
         HStack(spacing: 8) {
             Text(action.title)
             Spacer()
 
-            Button(action: toggleRecording) {
+            Button { viewModel.toggleRecording(action) } label: {
                 Text(label)
                     .monospacedDigit()
                     .foregroundStyle(isRecording || hotkeys.shortcut(for: action) == nil ? .secondary : .primary)
@@ -97,8 +93,7 @@ private struct ShortcutRow: View {
             .tint(isRecording ? .accentColor : nil)
 
             Button {
-                hotkeys.clear(action)
-                message = nil
+                viewModel.clear(action)
             } label: {
                 Image(systemName: "xmark.circle.fill")
             }
@@ -109,12 +104,7 @@ private struct ShortcutRow: View {
             .help("Remove shortcut")
 
             Button {
-                stopRecording()
-                if let displaced = hotkeys.reset(action) {
-                    message = "“\(action.title)” restored; it took the shortcut from “\(displaced.title)”."
-                } else {
-                    message = nil
-                }
+                viewModel.reset(action)
             } label: {
                 Image(systemName: "arrow.counterclockwise")
             }
@@ -124,74 +114,10 @@ private struct ShortcutRow: View {
             .disabled(hotkeys.isDefault(action))
             .help("Restore default (\(action.defaultShortcut.displayString))")
         }
-        .onChange(of: recording) { _, newValue in
-            if newValue != action { monitor.stop() }
-        }
-        .onDisappear {
-            monitor.stop()
-            if recording == action { recording = nil }
-        }
     }
 
     private var label: String {
         if isRecording { return "Press keys…" }
         return hotkeys.shortcut(for: action)?.displayString ?? "Not set"
-    }
-
-    private func toggleRecording() {
-        if isRecording {
-            stopRecording()
-            return
-        }
-        message = nil
-        recording = action
-        monitor.start { event in handle(event) }
-    }
-
-    private func stopRecording() {
-        monitor.stop()
-        if recording == action { recording = nil }
-    }
-
-    /// Runs for every key-down while this row records. Always swallows the
-    /// event (returns nil) so the keys never reach the menu bar or a control.
-    private func handle(_ event: NSEvent) -> NSEvent? {
-        if event.keyCode == 53 { // Esc cancels
-            stopRecording()
-            return nil
-        }
-        guard let shortcut = KeyShortcut(event: event) else { return nil }
-
-        switch hotkeys.assign(shortcut, to: action) {
-        case .assigned(let displaced):
-            if let displaced {
-                message = "\(shortcut.displayString) was used by “\(displaced.title)”, which is now unassigned."
-            }
-            stopRecording()
-        case .reserved:
-            message = "\(shortcut.displayString) is reserved by macOS. Try another combination."
-        case .needsModifier:
-            message = "Include ⌘, ⌥ or ⌃ so the shortcut doesn't trigger while typing."
-        }
-        return nil
-    }
-}
-
-/// Owns an `NSEvent` local key-down monitor and guarantees it is removed.
-private final class KeyDownMonitor {
-    private var token: Any?
-
-    func start(_ handler: @escaping (NSEvent) -> NSEvent?) {
-        stop()
-        token = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: handler)
-    }
-
-    func stop() {
-        if let token { NSEvent.removeMonitor(token) }
-        token = nil
-    }
-
-    deinit {
-        if let token { NSEvent.removeMonitor(token) }
     }
 }

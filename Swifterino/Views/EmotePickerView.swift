@@ -19,8 +19,9 @@ struct EmotePickerView: View {
     /// literal emoji character.
     var onPick: (String) -> Void
 
-    @State private var tab: Tab
-    @State private var query = ""
+    /// The tab, the search text and the indexed emote lists (see
+    /// `EmotePickerViewModel`).
+    @State private var viewModel: EmotePickerViewModel
     @FocusState private var searchFocused: Bool
 
     init(
@@ -35,47 +36,39 @@ struct EmotePickerView: View {
         self.isWhisper = isWhisper
         self.loadTwitchEmotes = loadTwitchEmotes
         self.onPick = onPick
-        _tab = State(initialValue: isWhisper ? .subs : .channel)
+        _viewModel = State(initialValue: EmotePickerViewModel(emoteManager: emoteManager, isWhisper: isWhisper))
     }
 
-    private var availableTabs: [Tab] {
-        isWhisper ? [.subs, .global, .emoji] : [.channel, .subs, .global, .emoji]
-    }
-
-    private enum Tab: String, CaseIterable, Identifiable {
-        case channel = "Channel"
-        case subs = "Subs"
-        case global = "Global"
-        case emoji = "Emoji"
-        var id: String { rawValue }
-    }
+    private var tab: EmotePickerTab { viewModel.tab }
+    private var isSearching: Bool { viewModel.isSearching }
+    private var availableTabs: [EmotePickerTab] { EmotePickerViewModel.availableTabs(isWhisper: isWhisper) }
 
     private let columns = [GridItem(.adaptive(minimum: 36, maximum: 36), spacing: 6)]
 
     var body: some View {
+        // Sorted and keyed once per change of the emote sets, not per evaluation.
+        let index = viewModel.index(channelID: channelID, isWhisper: isWhisper)
         VStack(spacing: 0) {
             tabBar
-            if tab != .emoji { searchBar }
+            if tab != .emoji { searchBar(index) }
 
             Divider()
 
             ScrollView {
                 if isSearching {
-                    searchResults
+                    searchResults(index)
                 } else {
                     switch tab {
                     case .channel:
-                        let emotes = (emoteManager.channelEmotesByName[channelID] ?? [:]).values
-                            .sorted { $0.name < $1.name }
-                        if emotes.isEmpty {
+                        if index.channel.isEmpty {
                             emptyState("No channel emotes found yet.")
                         } else {
-                            emoteGrid(emotes)
+                            emoteGrid(index.channel)
                         }
                     case .subs:
-                        subsContent
+                        subsContent(index)
                     case .global:
-                        globalContent
+                        globalContent(index)
                     case .emoji:
                         emojiGrid
                     }
@@ -90,67 +83,46 @@ struct EmotePickerView: View {
 
     // MARK: Search
 
-    private var trimmedQuery: String { query.trimmingCharacters(in: .whitespaces) }
-    /// The Emoji tab is Unicode characters with no names to search.
-    private var isSearching: Bool { tab != .emoji && !trimmedQuery.isEmpty }
-
-    private func matches(_ emote: EmoteInfo) -> Bool {
-        emote.name.localizedCaseInsensitiveContains(trimmedQuery)
-    }
-
     /// Looks through every emote list at once, whatever tab is selected, so
     /// "Kappa" is found without knowing which tab it lives in.
     @ViewBuilder
-    private var searchResults: some View {
-        let channel = isWhisper ? [] : (emoteManager.channelEmotesByName[channelID] ?? [:]).values
-            .filter(matches).sorted { $0.name < $1.name }
-        let subs = emoteManager.subscriptionEmoteGroups.compactMap { group -> (SubscriptionGroupResult)? in
-            let found = group.emotes.filter(matches)
-            return found.isEmpty ? nil : SubscriptionGroupResult(id: group.id, ownerName: group.ownerName, emotes: found)
-        }
-        let twitchGlobal = emoteManager.twitchGlobalEmotes.filter(matches)
-        let thirdParty = isWhisper ? [] : emoteManager.globalEmotesByName.values.filter(matches).sorted { $0.name < $1.name }
-
-        if channel.isEmpty && subs.isEmpty && twitchGlobal.isEmpty && thirdParty.isEmpty {
-            emptyState("No emotes match “\(trimmedQuery)”.")
+    private func searchResults(_ index: EmotePickerIndex) -> some View {
+        let results = viewModel.search(in: index)
+        if results.isEmpty {
+            emptyState("No emotes match “\(viewModel.trimmedQuery)”.")
         } else {
             LazyVStack(alignment: .leading, spacing: 0) {
-                if !channel.isEmpty {
+                if !results.channel.isEmpty {
                     sectionHeader("Channel")
-                    emoteGrid(channel)
+                    emoteGrid(results.channel)
                 }
-                ForEach(subs) { group in
+                ForEach(results.subscriptions) { group in
                     sectionHeader(group.ownerName.map { "Subs · \($0)" } ?? "Subs")
-                    emoteGrid(group.emotes)
+                    emoteGrid(group.items)
                 }
-                if !twitchGlobal.isEmpty || !thirdParty.isEmpty {
+                if !results.twitchGlobal.isEmpty || !results.thirdParty.isEmpty {
                     sectionHeader("Global")
-                    emoteGrid(twitchGlobal + thirdParty)
+                    emoteGrid(results.twitchGlobal + results.thirdParty)
                 }
             }
         }
     }
 
-    private struct SubscriptionGroupResult: Identifiable {
-        let id: String
-        let ownerName: String?
-        let emotes: [EmoteInfo]
-    }
-
-    private var searchBar: some View {
-        HStack(spacing: 6) {
+    private func searchBar(_ index: EmotePickerIndex) -> some View {
+        @Bindable var viewModel = viewModel
+        return HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
-            TextField("Search emotes", text: $query)
+            TextField("Search emotes", text: $viewModel.query)
                 .textFieldStyle(.plain)
                 .focused($searchFocused)
                 .onSubmit {
                     // Return picks the first match, like a quick-insert.
-                    if let first = firstMatch { onPick(first.name) }
+                    if let first = viewModel.firstMatch(in: index) { onPick(first.name) }
                 }
-            if !query.isEmpty {
+            if !viewModel.query.isEmpty {
                 Button {
-                    query = ""
+                    viewModel.query = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(.secondary)
@@ -165,18 +137,6 @@ struct EmotePickerView: View {
         .padding(.bottom, 8)
     }
 
-    private var firstMatch: EmoteInfo? {
-        guard isSearching else { return nil }
-        if !isWhisper,
-           let found = (emoteManager.channelEmotesByName[channelID] ?? [:]).values.filter(matches).min(by: { $0.name < $1.name }) {
-            return found
-        }
-        if let found = emoteManager.subscriptionEmoteGroups.lazy.flatMap(\.emotes).first(where: matches) { return found }
-        if let found = emoteManager.twitchGlobalEmotes.first(where: matches) { return found }
-        guard !isWhisper else { return nil }
-        return emoteManager.globalEmotesByName.values.filter(matches).min(by: { $0.name < $1.name })
-    }
-
     @Namespace private var tabNamespace
 
     /// A compact Liquid Glass capsule that hugs its labels, with the selected
@@ -185,7 +145,7 @@ struct EmotePickerView: View {
         HStack(spacing: 0) {
             ForEach(availableTabs) { item in
                 Button {
-                    withAnimation(.snappy(duration: 0.22)) { tab = item }
+                    withAnimation(.snappy(duration: 0.22)) { viewModel.tab = item }
                 } label: {
                     Text(item.rawValue)
                         .font(.callout.weight(.medium))
@@ -210,19 +170,19 @@ struct EmotePickerView: View {
         .padding(8)
     }
 
-    private var subsContent: some View {
+    private func subsContent(_ index: EmotePickerIndex) -> some View {
         Group {
             if !emoteManager.didLoadSubscriptionEmotes {
                 emptyState("Loading subscriber emotes…")
-            } else if emoteManager.subscriptionEmoteGroups.isEmpty {
+            } else if index.subscriptions.isEmpty {
                 emptyState("No subscriber emotes found.")
             } else {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(emoteManager.subscriptionEmoteGroups) { group in
+                    ForEach(index.subscriptions) { group in
                         if let name = group.ownerName {
                             sectionHeader(name)
                         }
-                        emoteGrid(group.emotes)
+                        emoteGrid(group.items)
                     }
                 }
             }
@@ -231,36 +191,27 @@ struct EmotePickerView: View {
 
     /// Twitch's official emotes, plus the 7TV/BTTV/FFZ globals in regular
     /// chats (a whisper only carries Twitch emotes).
-    private var globalContent: some View {
-        let thirdParty = isWhisper ? [] : emoteManager.globalEmotesByName.values.sorted { $0.name < $1.name }
-        return Group {
-            if emoteManager.twitchGlobalEmotes.isEmpty && thirdParty.isEmpty {
+    private func globalContent(_ index: EmotePickerIndex) -> some View {
+        Group {
+            if index.twitchGlobal.isEmpty && index.thirdPartyGlobal.isEmpty {
                 emptyState("Loading global emotes…")
             } else {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     // The old ":)" / "<3" smileys are tiny low-res robot faces
                     // that would otherwise lead the list; keep them last.
-                    let modern = emoteManager.twitchGlobalEmotes.filter { !Self.isClassicSmiley($0.name) }
-                    let classic = emoteManager.twitchGlobalEmotes.filter { Self.isClassicSmiley($0.name) }
                     if !isWhisper { sectionHeader("Twitch") }
-                    emoteGrid(modern)
-                    if !classic.isEmpty {
+                    emoteGrid(index.twitchModern)
+                    if !index.twitchClassic.isEmpty {
                         sectionHeader("Classic smileys")
-                        emoteGrid(classic)
+                        emoteGrid(index.twitchClassic)
                     }
-                    if !thirdParty.isEmpty {
+                    if !index.thirdPartyGlobal.isEmpty {
                         sectionHeader("7TV · BTTV · FFZ")
-                        emoteGrid(thirdParty)
+                        emoteGrid(index.thirdPartyGlobal)
                     }
                 }
             }
         }
-    }
-
-    /// Twitch's legacy smiley emotes are named with symbols (":)", "<3",
-    /// "O_o", "R)"); every modern emote name is plain letters and digits.
-    private static func isClassicSmiley(_ name: String) -> Bool {
-        name.contains { !$0.isLetter && !$0.isNumber }
     }
 
     private func sectionHeader(_ title: String) -> some View {
@@ -271,18 +222,16 @@ struct EmotePickerView: View {
             .padding(.top, 8)
     }
 
-    private func emoteGrid(_ emotes: [EmoteInfo]) -> some View {
+    private func emoteGrid(_ items: [EmotePickerItem]) -> some View {
         LazyVGrid(columns: columns, spacing: 6) {
-            // `listKey`, not `id`: 7TV lets one emote sit in a set under
-            // several names, so the same `id` can appear more than once.
-            ForEach(emotes, id: \.listKey) { emote in
+            ForEach(items) { item in
                 Button {
-                    onPick(emote.name)
+                    onPick(item.emote.name)
                 } label: {
-                    EmoteThumbnail(url: emote.pickerImageURL)
+                    EmoteThumbnail(url: item.emote.pickerImageURL)
                 }
                 .buttonStyle(.plain)
-                .help(emote.name)
+                .help(item.emote.name)
             }
         }
         .padding(8)

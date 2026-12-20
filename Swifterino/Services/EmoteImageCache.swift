@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import Observation
+import os
 
 // MARK: - Limits
 
@@ -9,6 +10,84 @@ nonisolated enum EmoteLimits {
     /// frame: decoding every frame of a multi-megabyte WebP costs far more
     /// than the emote is worth in a chat line. Tune here.
     static let maxAnimatedFileSize = 2 * 1024 * 1024
+    /// Time-to-live of everything in `EmoteDiskCache` (emote files and the
+    /// cached provider emote lists). Older entries are dropped at launch and
+    /// are never used as a fallback.
+    static let diskTTL: TimeInterval = 7 * 24 * 60 * 60
+    /// At most this many emotes in one chat message animate; the rest show
+    /// their first frame. Bounds decoded frames and redraws for emote spam.
+    static let maxAnimatedPerMessage = 6
+}
+
+/// How an emote's shape maps to space in a chat line. Every emote gets a slot
+/// `height` tall; its width follows the image's aspect ratio, but is capped.
+/// Without the cap a hairline like a 384×4 divider asked for 96 line-heights
+/// of width, which the line then squeezed back, stretching the image.
+nonisolated enum EmoteLayout {
+    /// Widest slot, as a multiple of the emote height.
+    static let maxAspectRatio: CGFloat = 4
+
+    /// The slot reserved in a line for an image of `aspect` (width / height).
+    static func slotSize(aspect: CGFloat, height: CGFloat) -> CGSize {
+        CGSize(width: height * min(max(aspect, 0.01), maxAspectRatio), height: height)
+    }
+
+    /// The image itself: aspect-fit inside its slot (so a very wide, thin
+    /// image stays thin instead of filling the slot's height).
+    static func imageSize(aspect: CGFloat, height: CGFloat) -> CGSize {
+        let slot = slotSize(aspect: aspect, height: height)
+        guard aspect > 0 else { return slot }
+        return CGSize(width: slot.width, height: min(height, slot.width / aspect))
+    }
+
+    /// Largest rect with `aspect` that fits `bounds`, centred in it.
+    static func fit(aspect: CGFloat, in bounds: CGRect) -> CGRect {
+        guard aspect > 0, bounds.width > 0, bounds.height > 0 else { return bounds }
+        let width = min(bounds.width, bounds.height * aspect)
+        let height = width / aspect
+        return CGRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
+    }
+}
+
+/// Whether this Mac's ImageIO can read AVIF, and whether *animated* AVIF
+/// has proven unreadable here. 7TV serves both AVIF and WebP; AVIF is only
+/// requested when it is known to work, and every AVIF load can fall back to
+/// the WebP file (see `EmoteImageLoader.load`).
+nonisolated enum AVIFSupport {
+    static let decodes: Bool = {
+        (CGImageSourceCopyTypeIdentifiers() as? [String])?.contains("public.avif") ?? false
+    }()
+
+    /// Remembered per macOS version, so a failing system isn't probed again
+    /// (download + decode + WebP fallback) for every animated emote on every
+    /// launch, while an OS update gets a fresh chance.
+    private static let defaultsKey = "emoteAnimatedAVIFFailedOnOS"
+    private static let animatedFailed = OSAllocatedUnfairLock<Bool>(
+        initialState: UserDefaults.standard.string(forKey: defaultsKey) == ProcessInfo.processInfo.operatingSystemVersionString
+    )
+
+    static var animatedWorks: Bool { decodes && !animatedFailed.withLock { $0 } }
+
+    static func markAnimatedFailed() {
+        animatedFailed.withLock { $0 = true }
+        UserDefaults.standard.set(ProcessInfo.processInfo.operatingSystemVersionString, forKey: defaultsKey)
+    }
+}
+
+/// A first frame that left the main cache for lack of budget, parked in an
+/// `NSCache` so scrolling back doesn't need a disk read and a decode.
+fileprivate final class SpilledStill {
+    let image: NSImage
+    let cost: Int
+    let sourceFrameCount: Int
+    let animationBlocked: Bool
+
+    init(image: NSImage, cost: Int, sourceFrameCount: Int, animationBlocked: Bool) {
+        self.image = image
+        self.cost = cost
+        self.sourceFrameCount = sourceFrameCount
+        self.animationBlocked = animationBlocked
+    }
 }
 
 /// What the provider told us about a file before it was downloaded.
@@ -65,6 +144,16 @@ final class EmoteAsset {
         self.url = url
     }
 
+    /// An asset revived from the second-tier cache: its first frame is ready.
+    fileprivate init(url: URL, restoring still: SpilledStill) {
+        self.url = url
+        self.image = still.image
+        self.cost = still.cost
+        self.stillCost = still.cost
+        self.sourceFrameCount = still.sourceFrameCount
+        self.animationBlocked = still.animationBlocked
+    }
+
     /// False for files over `EmoteLimits.maxAnimatedFileSize` (known from the
     /// provider up front, or from the download itself).
     fileprivate var animationAllowed: Bool {
@@ -114,6 +203,20 @@ final class EmoteImageCache {
     /// Twitch or BTTV one, whose API reports no dimensions) the next time it
     /// is shown, even after its bitmap left the memory cache.
     @ObservationIgnored private var aspectByURL: [URL: CGFloat] = [:]
+    /// Second tier: first frames evicted for budget reasons. `NSCache` keyed
+    /// by the emote's file URL (which contains the emote ID, provider and
+    /// size, so a different size never matches). The system purges it on its
+    /// own under memory pressure; hard limits keep it small regardless.
+    @ObservationIgnored private let spillover: NSCache<NSURL, SpilledStill> = {
+        let cache = NSCache<NSURL, SpilledStill>()
+        cache.name = "Swifterino.EmoteStills"
+        cache.totalCostLimit = 8 * 1024 * 1024
+        cache.countLimit = 300
+        return cache
+    }()
+    /// Pixels per point images are decoded at: the sharpest *window* of the
+    /// app (not every attached display). `nil` until the first decode.
+    @ObservationIgnored private var pixelScale: CGFloat?
 
     // Deliberately modest: cdn.7tv.app is slow (100-250 ms per request for most of
     // the world) and flooding it makes requests time out together. A few at a
@@ -139,6 +242,13 @@ final class EmoteImageCache {
     init() {
         Task.detached(priority: .background) { EmoteDiskCache.shared.prune() }
         MemoryPressureMonitor.shared.register(self)
+        // A window moved to a display of another density: re-decode at the
+        // density it now needs (sharper, or without wasted pixels).
+        for name in [NSWindow.didChangeBackingPropertiesNotification, NSWindow.didChangeScreenNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshPixelScale() }
+            }
+        }
     }
 
     // MARK: Public API
@@ -147,7 +257,17 @@ final class EmoteImageCache {
     /// may call it from `body`. Show it with `hold(_:animated:)`.
     func asset(for url: URL) -> EmoteAsset {
         if let existing = assets[url] { return existing }
-        let asset = EmoteAsset(url: url)
+        let asset: EmoteAsset
+        if let still = spillover.object(forKey: url as NSURL) {
+            spillover.removeObject(forKey: url as NSURL)
+            asset = EmoteAsset(url: url, restoring: still)
+            memoryUsed += still.cost
+            touch(asset)
+            // Nobody holds it yet; make sure it can still expire.
+            scheduleExpirySweep()
+        } else {
+            asset = EmoteAsset(url: url)
+        }
         assets[url] = asset
         return asset
     }
@@ -278,7 +398,7 @@ final class EmoteImageCache {
         activeLoads += 1
         let generation = self.generation
         let height = targetHeight
-        let pixelHeight = max(1, Int((height * Self.pixelScale()).rounded()))
+        let pixelHeight = max(1, Int((height * currentPixelScale()).rounded()))
         // Still emotes are decoded once: the first pass learns the frame
         // count, so a still never gets a second pass. An emote whose
         // frame count is not known yet gets two: the still frame first (fast,
@@ -290,9 +410,12 @@ final class EmoteImageCache {
             && (asset.image != nil || asset.sourceFrameCount > 1)
         asset.requestedFrames = wantFrames
         let url = asset.url
+        let expectsAnimation = (asset.hint?.frameCount ?? 1) > 1
 
         Task { [weak self, asset] in
-            let result = await EmoteImageLoader.load(url, pixelHeight: pixelHeight, wantFrames: wantFrames)
+            let result = await EmoteImageLoader.load(
+                url, pixelHeight: pixelHeight, wantFrames: wantFrames, expectsAnimation: expectsAnimation
+            )
             self?.finish(asset, generation: generation, height: height, result: result)
         }
     }
@@ -382,6 +505,7 @@ final class EmoteImageCache {
 
     private func resetMemoryCaches() {
         generation &+= 1
+        spillover.removeAllObjects()
         pendingLoads.removeAll()
         memoryUsed = 0
         dormantAnimationBytes = 0
@@ -413,27 +537,39 @@ final class EmoteImageCache {
         }
         guard memoryUsed > memoryBudget else { return }
 
-        evictIdleAssets(downTo: memoryBudget * 3 / 4)
+        evictIdleAssets(downTo: memoryBudget * 3 / 4, spill: true)
     }
 
     /// Evicts least-recently-used decoded images until `memoryUsed` is at most
     /// `target`. Only idle assets: one that is queued or decoding would still
     /// publish its result into an asset the cache no longer knows, and that
     /// result's bytes would count against the budget forever.
-    private func evictIdleAssets(downTo target: Int) {
+    private func evictIdleAssets(downTo target: Int, spill: Bool = false) {
         let victims = assets.values
             .filter { $0.viewers == 0 && $0.state == .idle && $0.cost > 0 }
             .sorted { $0.lastUsed < $1.lastUsed }
         for asset in victims {
             if memoryUsed <= target { break }
-            evict(asset)
+            evict(asset, spill: spill)
         }
     }
 
-    private func evict(_ asset: EmoteAsset) {
+    /// `spill`: park the first frame in the second-tier `NSCache`. Only for
+    /// budget evictions; age expiry and memory-pressure trims must really free.
+    private func evict(_ asset: EmoteAsset, spill: Bool = false) {
         // No viewers, so any animation it holds is counted as dormant.
         dormantAnimationBytes -= asset.animationExtraCost
         memoryUsed -= asset.cost
+        if spill, let image = asset.image, asset.stillCost > 0 {
+            spillover.setObject(
+                SpilledStill(
+                    image: image, cost: asset.stillCost,
+                    sourceFrameCount: asset.sourceFrameCount, animationBlocked: asset.animationBlocked
+                ),
+                forKey: asset.url as NSURL,
+                cost: asset.stillCost
+            )
+        }
         asset.cost = 0
         asset.stillCost = 0
         assets.removeValue(forKey: asset.url)
@@ -505,14 +641,31 @@ final class EmoteImageCache {
 
     // MARK: Helpers
 
-    /// Pixels per point to decode at: the sharpest attached display.
-    private static func pixelScale() -> CGFloat {
-        max(1, NSScreen.screens.map(\.backingScaleFactor).max() ?? 2)
+    /// Pixels per point to decode at: the sharpest display an app window is
+    /// actually on. Falls back to the main display before any window exists.
+    private static func sharpestScale() -> CGFloat {
+        let windowScales = (NSApp?.windows ?? []).filter { $0.isVisible && !$0.isMiniaturized }.map(\.backingScaleFactor)
+        return max(1, windowScales.max() ?? NSScreen.main?.backingScaleFactor ?? 2)
+    }
+
+    private func currentPixelScale() -> CGFloat {
+        if let pixelScale { return pixelScale }
+        let scale = Self.sharpestScale()
+        pixelScale = scale
+        return scale
+    }
+
+    private func refreshPixelScale() {
+        guard let current = pixelScale else { return }   // nothing decoded yet
+        let scale = Self.sharpestScale()
+        guard scale != current else { return }
+        pixelScale = scale
+        resetMemoryCaches()
     }
 
     private static func pointSize(of image: CGImage, height: CGFloat) -> NSSize {
         let aspect = CGFloat(image.width) / CGFloat(max(1, image.height))
-        return NSSize(width: height * aspect, height: height)
+        return EmoteLayout.imageSize(aspect: aspect, height: height)
     }
 }
 
@@ -545,7 +698,30 @@ nonisolated enum EmoteImageLoader {
 
     private static let legacyCache = URLCache(memoryCapacity: 0, diskCapacity: 200 * 1024 * 1024, directory: nil)
 
-    static func load(_ url: URL, pixelHeight: Int, wantFrames: Bool) async -> Result<DecodedEmoteImage, Failure> {
+    /// Loads `url`; an `.avif` that cannot be read here (undecodable, missing,
+    /// or an animated emote that decodes to one frame) is replaced by the
+    /// same emote's `.webp` file, which every provider also serves.
+    static func load(
+        _ url: URL, pixelHeight: Int, wantFrames: Bool, expectsAnimation: Bool
+    ) async -> Result<DecodedEmoteImage, Failure> {
+        let result = await loadFile(url, pixelHeight: pixelHeight, wantFrames: wantFrames)
+        guard url.pathExtension.lowercased() == "avif" else { return result }
+
+        switch result {
+        case .failure(.undecodable), .failure(.notFound):
+            break
+        case .success(let decoded) where expectsAnimation && decoded.frameCount <= 1:
+            // ImageIO opened the file but not its animation.
+            AVIFSupport.markAnimatedFailed()
+            EmoteDiskCache.shared.remove(url)
+        default:
+            return result
+        }
+        let webp = url.deletingPathExtension().appendingPathExtension("webp")
+        return await loadFile(webp, pixelHeight: pixelHeight, wantFrames: wantFrames)
+    }
+
+    private static func loadFile(_ url: URL, pixelHeight: Int, wantFrames: Bool) async -> Result<DecodedEmoteImage, Failure> {
         // Disk cache first; failing that, the URLCache older builds filled, so
         // updating doesn't mean downloading every emote again.
         let cached = await Task.detached(priority: .userInitiated) { () -> (data: Data, legacy: Bool)? in
@@ -576,7 +752,10 @@ nonisolated enum EmoteImageLoader {
 
         // Too heavy to animate: decode the still frame only.
         let framesWanted = wantFrames && data.count <= EmoteLimits.maxAnimatedFileSize
-        let decoded = await Task.detached(priority: .userInitiated) { () -> DecodedEmoteImage? in
+        // `.medium` (QoS default), not `.userInitiated`: ImageIO hands work to
+        // its own default-QoS threads and waits for it, which at a higher QoS
+        // is a priority inversion (Xcode's "Hang Risk").
+        let decoded = await Task.detached(priority: .medium) { () -> DecodedEmoteImage? in
             guard let decoded = AnimatedImageDecoder.decode(data, pixelHeight: pixelHeight, wantFrames: framesWanted) else {
                 return nil
             }
@@ -623,14 +802,14 @@ nonisolated enum EmoteImageLoader {
 /// on each CDN's cache headers and which still needed an async round trip
 /// through the URL loading system per emote.
 ///
-/// Files older than 30 days are dropped, and the folder is trimmed to a size
+/// Files older than `EmoteLimits.diskTTL` (7 days) are dropped, and the folder is trimmed to a size
 /// limit, both at launch.
 nonisolated final class EmoteDiskCache: Sendable {
     static let shared = EmoteDiskCache()
 
     private let directory: URL
     private let sizeLimit = 400 * 1024 * 1024
-    private let maxAge: TimeInterval = 30 * 24 * 60 * 60
+    private let maxAge = EmoteLimits.diskTTL
 
     private init() {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
@@ -649,6 +828,14 @@ nonisolated final class EmoteDiskCache: Sendable {
 
     func data(for url: URL) -> Data? {
         try? Data(contentsOf: fileURL(for: url), options: .mappedIfSafe)
+    }
+
+    /// Like `data(for:)`, but `nil` once the entry is older than `maxAge`.
+    func freshData(for url: URL, maxAge: TimeInterval) -> Data? {
+        let file = fileURL(for: url)
+        guard let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+              Date().timeIntervalSince(modified) <= maxAge else { return nil }
+        return try? Data(contentsOf: file, options: .mappedIfSafe)
     }
 
     func store(_ data: Data, for url: URL) {
@@ -721,6 +908,7 @@ extension EmoteImageCache: MemoryTrimmable {
     /// Decoded frames and bitmaps are rebuilt from the disk cache on demand, so
     /// everything nobody is showing can go. Emotes on screen are never touched.
     func trimMemory(_ level: MemoryTrimLevel) {
+        spillover.removeAllObjects()
         dropDormantAnimations(downTo: 0)
         switch level {
         case .idle: expireUnusedAssets()
